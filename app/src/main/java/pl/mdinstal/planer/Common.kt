@@ -1,6 +1,7 @@
 @file:OptIn(
     androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
 )
 
 package pl.mdinstal.planer
@@ -9,6 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -124,20 +130,73 @@ fun DateDialog(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -
     ) { DatePicker(state = state) }
 }
 
+/** Szkic maila z prośbą o fakturę (FS) na nabywcę z ustawień. Nic nie wysyła samo. */
+fun requestInvoice(context: Context, store: Store, job: Job) {
+    if (store.fsEmail.isBlank()) {
+        Toast.makeText(context, "Wpisz adres do FS w Ustawieniach", Toast.LENGTH_LONG).show()
+        return
+    }
+    val what = if (job.services == setOf(Service.POMPA)) "Montaż pompy ciepła"
+    else job.services.joinToString(", ") { it.label }
+    val address = job.address.ifBlank { store.client(job.clientId)?.address.orEmpty() }
+    val amount = job.priceNet?.let(::money) ?: "brak kwoty"
+    val buyer = store.fsBuyer
+    composeMail(
+        context, store.fsEmail, "Prośba o FS – $buyer, $address",
+        "Dzień dobry,\n\nPani Justyno, potrzebujemy FS na $buyer, $what, $address, $amount.\n\nPozdrawiam",
+    )
+}
+
 @Composable
 fun JobCard(store: Store, job: Job, showMoney: Boolean = false, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(12.dp)) {
-            Text(store.client(job.clientId)?.name ?: "Bez klienta", fontWeight = FontWeight.Bold)
-            Text(
-                job.services.joinToString(", ") { it.label } + (job.start?.let { " · ${it.pl()}" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (showMoney) job.priceNet?.let {
-                Text(money(it) + if (job.settled) " · rozliczone" else " · nierozliczone", style = MaterialTheme.typography.bodySmall)
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
+    var reschedule by remember { mutableStateOf(false) }
+    val finished = job.status == Status.ZROBIONE
+
+    Box {
+        Card(
+            Modifier.fillMaxWidth().combinedClickable(
+                onClick = onClick,
+                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
+            ),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text(store.client(job.clientId)?.name ?: "Bez klienta", fontWeight = FontWeight.Bold)
+                Text(
+                    job.services.joinToString(", ") { it.label } + (job.start?.let { " · ${it.pl()}" } ?: ""),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (showMoney) job.priceNet?.let {
+                    Text(money(it) + if (job.settled) " · rozliczone" else " · nierozliczone", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Przełóż") }, onClick = { menu = false; reschedule = true })
+            DropdownMenuItem(
+                text = { Text(if (finished) "Cofnij zakończenie" else "Zakończone") },
+                onClick = {
+                    menu = false
+                    val today = LocalDate.now()
+                    store.save(
+                        if (!finished) job.copy(
+                            done = job.services,
+                            status = Status.ZROBIONE,
+                            finishedOn = job.finishedOn ?: today,
+                            doneBy = job.doneBy + job.services.filter { it !in job.done }.associate { it.name to store.user },
+                        ) else job.copy(done = emptySet(), status = Status.UMOWIONE, finishedOn = null, doneBy = emptyMap()),
+                    )
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Poproś o FS (${store.fsBuyer})") },
+                onClick = { menu = false; requestInvoice(context, store, job) },
+            )
+        }
     }
+    if (reschedule) DateDialog(job.start, { reschedule = false }) { store.save(job.copy(start = it)) }
 }
 
 /** Kolor typu pracy w kalendarzu. */
