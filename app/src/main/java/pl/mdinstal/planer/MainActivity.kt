@@ -112,7 +112,7 @@ private fun App(store: Store, sharedText: String?, onShared: () -> Unit) {
         text = { Text("Przy zleceniach zapisujemy, kto je wpisał.") },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                USERS.forEach { name -> Button(onClick = { store.setUser(name) }) { Text(name) } }
+                USERS.forEach { name -> Button(onClick = { store.chooseUser(name) }) { Text(name) } }
             }
         },
     )

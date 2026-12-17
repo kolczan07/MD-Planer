@@ -19,13 +19,13 @@ fun SettingsSection(store: Store) {
     Title("Wygląd")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("light" to "Jasny", "dark" to "Ciemny", "system" to "Systemowy").forEach { (key, label) ->
-            FilterChip(selected = store.theme == key, onClick = { store.setTheme(key) }, label = { Text(label) })
+            FilterChip(selected = store.theme == key, onClick = { store.chooseTheme(key) }, label = { Text(label) })
         }
     }
     Title("Użytkownik")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         USERS.forEach { name ->
-            FilterChip(selected = store.user == name, onClick = { store.setUser(name) }, label = { Text(name) })
+            FilterChip(selected = store.user == name, onClick = { store.chooseUser(name) }, label = { Text(name) })
         }
     }
     Title("Pomocnicy")

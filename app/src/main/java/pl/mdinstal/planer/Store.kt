@@ -20,12 +20,12 @@ class Store(context: Context) {
     /** Motyw: "light", "dark" albo "system". */
     var theme by mutableStateOf(prefs.getString("theme", "system").orEmpty().ifBlank { "system" })
         private set
-    fun setTheme(value: String) { theme = value; prefs.edit().putString("theme", value).apply() }
+    fun chooseTheme(value: String) { theme = value; prefs.edit().putString("theme", value).apply() }
 
     /** Kto korzysta z tego telefonu: "Marcin" albo "Daniel" (bez hasła). */
     var user by mutableStateOf(prefs.getString("user", "").orEmpty())
         private set
-    fun setUser(value: String) { user = value; prefs.edit().putString("user", value).apply() }
+    fun chooseUser(value: String) { user = value; prefs.edit().putString("user", value).apply() }
 
     /** Wywoływane po każdej zmianie danych (np. synchronizacja z Dyskiem). */
     var onChanged: (() -> Unit)? = null
