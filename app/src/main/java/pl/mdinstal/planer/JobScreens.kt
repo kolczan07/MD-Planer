@@ -59,6 +59,7 @@ private fun ClientPicker(store: Store, selected: String, onPick: (Client) -> Uni
                 Column {
                     Field("Nazwa", client.name, { client = client.copy(name = it) })
                     Field("Telefon", client.phone, { client = client.copy(phone = it) }, KeyboardType.Phone)
+                    ContactButton { n, p -> client = client.copy(name = n.ifBlank { client.name }, phone = p) }
                     Field("Adres", client.address, { client = client.copy(address = it) })
                 }
             },

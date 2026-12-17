@@ -60,7 +60,7 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
                 if (hasPlace(job)) OutlinedButton(onClick = { navigateJob(context, job) }) { Label(Icons.Default.Navigation, "Nawiguj") }
             }
         }
-        Button(onClick = { open(Job(start = selected)) }, Modifier.fillMaxWidth()) { Label(Icons.Default.Add, "Nowe zlecenie na ten dzień") }
+        Button(onClick = { go(Screen.NewJob(Job(start = selected))) }, Modifier.fillMaxWidth()) { Label(Icons.Default.Add, "Nowe zlecenie na ten dzień") }
 
         val material = jobs.filter { Planner.needsMaterial(it, today) }
         if (material.isNotEmpty()) {
@@ -141,6 +141,7 @@ fun ClientScreen(store: Store, initial: Client, go: (Screen) -> Unit, back: () -
         Title("Klient")
         Field("Imię i nazwisko / firma", client.name, { client = client.copy(name = it) })
         Field("Telefon", client.phone, { client = client.copy(phone = it) }, KeyboardType.Phone)
+        ContactButton { n, p -> client = client.copy(name = n.ifBlank { client.name }, phone = p) }
         Field("Adres", client.address, { client = client.copy(address = it) })
         Field("Uwagi", client.notes, { client = client.copy(notes = it) }, lines = 3)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
