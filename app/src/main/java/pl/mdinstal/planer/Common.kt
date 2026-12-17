@@ -1,0 +1,125 @@
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
+
+package pl.mdinstal.planer
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val dayFormat = DateTimeFormatter.ofPattern("EE d.MM.yyyy", Locale("pl"))
+fun LocalDate.pl(): String = format(dayFormat)
+
+fun daysText(d: Double): String = when (d) {
+    0.5 -> "pół dnia"
+    1.0 -> "1 dzień"
+    else -> "${if (d % 1.0 == 0.0) d.toInt().toString() else d.toString().replace('.', ',')} dni"
+}
+
+fun money(grosze: Long): String = String.format(Locale("pl"), "%,.2f zł netto", grosze / 100.0)
+
+fun parseMoney(s: String): Long? =
+    s.replace(" ", "").replace("\u00a0", "").replace(',', '.').toBigDecimalOrNull()
+        ?.takeIf { it.signum() >= 0 }?.movePointRight(2)?.toLong()
+
+private fun open(context: Context, intent: Intent) {
+    runCatching { context.startActivity(intent) }
+}
+
+fun dial(context: Context, phone: String) =
+    open(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(phone)}")))
+
+fun navigate(context: Context, address: String) =
+    open(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(address)}")))
+
+fun browse(context: Context, url: String) =
+    open(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+
+@Composable
+fun Page(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+    content = content,
+)
+
+@Composable
+fun Title(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+@Composable
+fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    keyboard: KeyboardType = KeyboardType.Text,
+    lines: Int = 1,
+) = OutlinedTextField(
+    value = value,
+    onValueChange = onChange,
+    label = { Text(label) },
+    modifier = Modifier.fillMaxWidth(),
+    keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+    singleLine = lines == 1,
+    minLines = lines,
+)
+
+@Composable
+fun Check(text: String, checked: Boolean, onToggle: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onToggle),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Checkbox(checked = checked, onCheckedChange = { onToggle() })
+    Text(text)
+}
+
+@Composable
+fun DateDialog(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initial?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let {
+                    onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
+                }
+                onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    ) { DatePicker(state = state) }
+}
+
+@Composable
+fun JobCard(store: Store, job: Job, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(store.client(job.clientId)?.name ?: "Bez klienta", fontWeight = FontWeight.Bold)
+            Text(job.services.joinToString(", ") { it.label })
+            Text("${job.start?.pl() ?: "bez terminu"} · ${daysText(job.days)} · ${job.status.label}")
+            if (job.address.isNotBlank()) Text(job.address, style = MaterialTheme.typography.bodySmall)
+            job.priceNet?.let {
+                Text(money(it) + if (job.settled) " · rozliczone" else " · nierozliczone")
+            }
+        }
+    }
+}
