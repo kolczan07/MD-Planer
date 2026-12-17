@@ -29,6 +29,7 @@ sealed interface Screen {
     data object Clients : Screen
     data object Finder : Screen
     data class EditJob(val job: Job) : Screen
+    data class NewJob(val job: Job) : Screen
     data class EditClient(val client: Client) : Screen
 }
 
@@ -108,7 +109,7 @@ private fun App(store: Store, sharedText: String?, onShared: () -> Unit) {
         val text = sharedText ?: return@LaunchedEffect
         val point = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Geo.parseMapLink(text) }
         val address = Geo.addressFromShared(text)
-        stack.add(Screen.EditJob(Job(address = address, lat = point?.lat, lon = point?.lon)))
+        stack.add(Screen.NewJob(Job(address = address, lat = point?.lat, lon = point?.lon)))
         onShared()
     }
 
@@ -156,6 +157,7 @@ private fun App(store: Store, sharedText: String?, onShared: () -> Unit) {
                     Screen.Clients -> ClientsScreen(store, go)
                     Screen.Finder -> FinderScreen(store, go)
                     is Screen.EditJob -> JobScreen(store, screen.job, back)
+                    is Screen.NewJob -> JobWizard(store, screen.job, go, back)
                     is Screen.EditClient -> ClientScreen(store, screen.client, go, back)
                 }
             }

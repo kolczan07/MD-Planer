@@ -109,7 +109,7 @@ fun JobsScreen(store: Store, go: (Screen) -> Unit) {
         }.sortedBy { it.start }
         if (list.isEmpty()) Text("Brak zleceń.")
         list.forEach { JobCard(store, it) { go(Screen.EditJob(it)) } }
-        Button(onClick = { go(Screen.EditJob(Job())) }, Modifier.fillMaxWidth()) { Label(Icons.Default.Add, "Nowe zlecenie") }
+        Button(onClick = { go(Screen.NewJob(Job())) }, Modifier.fillMaxWidth()) { Label(Icons.Default.Add, "Nowe zlecenie") }
     }
 }
 

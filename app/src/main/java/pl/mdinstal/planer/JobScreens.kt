@@ -18,6 +18,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import android.content.Intent
+import android.provider.ContactsContract
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 
 @Composable
 private fun ServiceChips(selected: Set<Service>, onToggle: (Service) -> Unit) =
@@ -321,7 +326,7 @@ fun FinderScreen(store: Store, go: (Screen) -> Unit) {
                             Text("Razem z: ${store.client(other.clientId)?.name ?: "inne zlecenie"} (${other.services.joinToString { it.label }})")
                         }
                         Button(onClick = {
-                            go(Screen.EditJob(Job(services = services, start = slot.start, days = length)))
+                            go(Screen.NewJob(Job(services = services, start = slot.start, days = length)))
                         }) { Label(Icons.Default.EventAvailable, "Zaplanuj") }
                     }
                 }
@@ -329,4 +334,190 @@ fun FinderScreen(store: Store, go: (Screen) -> Unit) {
         }
     }
     if (pickDate) DateDialog(from, { pickDate = false }) { from = it }
+}
+
+
+/** Czy zlecenie (bez soboty) przechodzi przez weekend - wtedy ma sens pytać o sobotę pracującą. */
+private fun crossesWeekend(job: Job): Boolean {
+    val days = Planner.occupancy(job.copy(saturday = false)).keys
+    if (days.isEmpty()) return false
+    var d = days.min()
+    val last = days.max()
+    while (d.isBefore(last)) {
+        if (d.dayOfWeek == java.time.DayOfWeek.SATURDAY && !Planner.isHoliday(d)) return true
+        d = d.plusDays(1)
+    }
+    return false
+}
+
+/** Kreator nowego zlecenia: inwestor -> adres -> typ prac -> termin -> szczegóły. */
+@Composable
+fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit) {
+    val context = LocalContext.current
+    val steps = 5
+    var step by remember { mutableIntStateOf(0) }
+    var job by remember { mutableStateOf(initial) }
+    var name by remember { mutableStateOf(store.client(initial.clientId)?.name.orEmpty()) }
+    var phone by remember { mutableStateOf(store.client(initial.clientId)?.phone.orEmpty()) }
+    var days by remember { mutableStateOf(initial.days.toString().removeSuffix(".0")) }
+    var price by remember { mutableStateOf("") }
+    var pickDate by remember { mutableStateOf(false) }
+    var askHelper by remember { mutableStateOf<Helper?>(null) }
+    var clientMenu by remember { mutableStateOf(false) }
+    val others = store.jobs.filter { it.id != job.id }
+
+    val contact = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val uri = res.data?.data ?: return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.query(
+                uri, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    name = c.getString(0).orEmpty()
+                    phone = c.getString(1).orEmpty()
+                }
+            }
+        } catch (e: Exception) { /* brak dostępu do kontaktu - zostaje ręczne wpisanie */ }
+    }
+
+    BackHandler(enabled = step > 0) { step-- }
+
+    fun current() = job.copy(priceNet = parseMoney(price), days = parseDays(days) ?: job.days)
+    val priceOk = price.isBlank() || parseMoney(price) != null
+    val canNext = when (step) {
+        0 -> name.isNotBlank()
+        2 -> job.services.isNotEmpty()
+        3 -> parseDays(days) != null
+        4 -> priceOk
+        else -> true
+    }
+
+    /** Klient o tej nazwie (bez względu na wielkość liter) albo nowy. */
+    fun resolveClient(): Client {
+        val n = name.trim()
+        val existing = store.clients.firstOrNull { it.name.trim().equals(n, ignoreCase = true) }
+        if (existing != null) {
+            if (existing.phone.isBlank() && phone.isNotBlank()) store.save(existing.copy(phone = phone.trim()))
+            return existing
+        }
+        return Client(name = n, phone = phone.trim(), address = job.address).also { store.save(it) }
+    }
+
+    fun save() {
+        val c = resolveClient()
+        store.save(current().copy(clientId = c.id, address = job.address.ifBlank { c.address }))
+        back()
+    }
+
+    Page {
+        Text("Krok ${step + 1} z $steps", style = MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(progress = { (step + 1) / steps.toFloat() }, Modifier.fillMaxWidth())
+        when (step) {
+            0 -> {
+                Title("Inwestor")
+                Field("Nazwa inwestora", name, { name = it })
+                Field("Telefon", phone, { phone = it }, KeyboardType.Phone)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        try {
+                            contact.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                        } catch (e: Exception) { /* brak aplikacji Kontakty */ }
+                    }) { Label(Icons.Default.Contacts, "Z kontaktów") }
+                    if (store.clients.isNotEmpty()) Box {
+                        OutlinedButton(onClick = { clientMenu = true }) { Label(Icons.Default.Person, "Z listy klientów") }
+                        DropdownMenu(expanded = clientMenu, onDismissRequest = { clientMenu = false }) {
+                            store.clients.sortedBy { it.name.lowercase() }.forEach { c ->
+                                DropdownMenuItem(text = { Text(c.name) }, onClick = {
+                                    name = c.name; phone = c.phone
+                                    job = job.copy(address = job.address.ifBlank { c.address })
+                                    clientMenu = false
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+            1 -> {
+                Title("Adres obiektu")
+                Field("Adres", job.address, { job = job.copy(address = it) })
+                val hasPoint = job.lat != null && job.lon != null
+                if (hasPoint) Text("Punkt na mapie: ${"%.5f".format(job.lat)}, ${"%.5f".format(job.lon)}", style = MaterialTheme.typography.bodySmall)
+                else Text("Punkt na mapie możesz dodać później w pełnej edycji zlecenia.", style = MaterialTheme.typography.bodySmall)
+            }
+            2 -> {
+                Title("Typ prac")
+                ServiceChips(job.services) { service ->
+                    val adding = service !in job.services
+                    val services = toggle(job.services, service)
+                    job = job.copy(
+                        services = services,
+                        done = job.done intersect services,
+                        helpers = job.helpers.filterKeys { it.forService in services },
+                    )
+                    if (services.isNotEmpty()) days = Planner.duration(services).toString().removeSuffix(".0")
+                    if (adding) askHelper = Helper.entries.firstOrNull { it.forService == service }
+                }
+                Field("Zakres prac (opcjonalnie)", job.scope, { job = job.copy(scope = it) }, lines = 3)
+            }
+            3 -> {
+                Title("Termin")
+                OutlinedButton(onClick = { pickDate = true }, Modifier.fillMaxWidth()) {
+                    Label(Icons.Default.Event, job.start?.pl() ?: "Wybierz datę")
+                }
+                if (job.start != null) TextButton(onClick = { job = job.copy(start = null) }) { Text("Bez terminu") }
+                Field("Czas w dniach roboczych (co 0,5)", days, { days = it }, KeyboardType.Decimal)
+                if (job.start != null && crossesWeekend(current())) {
+                    Check("Sobota pracująca (zlecenie przechodzi przez weekend)", job.saturday) {
+                        job = job.copy(saturday = !job.saturday)
+                    }
+                }
+                val occupied = Planner.occupancy(current()).keys
+                if (occupied.isNotEmpty()) Text("Praca: ${occupied.min().pl()} – ${occupied.max().pl()}", style = MaterialTheme.typography.bodySmall)
+                if (job.start != null && Planner.conflicts(current(), others)) {
+                    Label(Icons.Default.Warning, "Ten termin nakłada się na inne zlecenie.")
+                }
+            }
+            else -> {
+                Title("Szczegóły")
+                Field("Materiał", job.materials, { job = job.copy(materials = it) }, lines = 2)
+                Check("Zamówiony materiał", job.materialsOrdered) { job = job.copy(materialsOrdered = !job.materialsOrdered) }
+                Field("Cena netto (zł, opcjonalnie)", price, { price = it }, KeyboardType.Decimal)
+                Title("Podsumowanie")
+                Text(
+                    listOf(
+                        name.trim() + if (phone.isNotBlank()) " ($phone)" else "",
+                        job.address.ifBlank { "bez adresu" },
+                        job.services.joinToString(", ") { it.label },
+                        (job.start?.pl() ?: "bez terminu") + " · $days dn." + if (job.saturday) " · sobota pracująca" else "",
+                    ).joinToString("\n"),
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            if (step > 0) OutlinedButton(onClick = { step-- }) { Text("Wstecz") }
+            if (step < steps - 1) Button(onClick = { step++ }, enabled = canNext) { Text("Dalej") }
+            else Button(onClick = { save() }, enabled = canNext) { Text("Zapisz zlecenie") }
+        }
+        if (step == steps - 1) TextButton(onClick = {
+            val c = resolveClient()
+            val j = current().copy(clientId = c.id, address = job.address.ifBlank { c.address })
+            back(); go(Screen.EditJob(j))
+        }, enabled = canNext) { Text("Więcej opcji (lokalizacja, pomocnicy…)") }
+    }
+
+    if (pickDate) DateDialog(job.start, { pickDate = false }) { job = job.copy(start = it) }
+
+    askHelper?.let { helper ->
+        AlertDialog(
+            onDismissRequest = { askHelper = null },
+            title = { Text("Dzwonimy po ${helper.label}?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    job = job.copy(helpers = job.helpers + (helper to false)); askHelper = null
+                }) { Text("Tak") }
+            },
+            dismissButton = { TextButton(onClick = { askHelper = null }) { Text("Nie") } },
+        )
+    }
 }
