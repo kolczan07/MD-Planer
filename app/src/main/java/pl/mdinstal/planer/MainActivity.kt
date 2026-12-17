@@ -113,17 +113,12 @@ private fun App(store: Store, sharedText: String?, onShared: () -> Unit) {
         onShared()
     }
 
-    // Logowanie bez hasła: kto korzysta z tego telefonu.
-    if (store.user.isBlank()) AlertDialog(
-        onDismissRequest = {},
-        title = { Text("Kto korzysta z aplikacji?") },
-        text = { Text("Przy zleceniach zapisujemy, kto je wpisał.") },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                USERS.forEach { name -> Button(onClick = { store.chooseUser(name) }) { Text(name) } }
-            }
-        },
-    )
+    // Pierwsze uruchomienie: kreator (kto korzysta, wygląd, Google, pomocnicy).
+    var onboarding by remember { mutableStateOf(store.user.isBlank()) }
+    if (onboarding) {
+        Onboarding(store) { onboarding = false }
+        return
+    }
 
     val tabs = listOf(
         Triple(Screen.Home, "Kalendarz", Icons.Default.DateRange),
