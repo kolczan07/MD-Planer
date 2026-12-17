@@ -83,7 +83,7 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
         val unsettled = jobs.filter { it.status == Status.ZROBIONE && !it.settled }
         if (unsettled.isNotEmpty()) {
             Title("Nierozliczone: ${money(unsettled.sumOf { it.priceNet ?: 0 })}")
-            unsettled.forEach { JobCard(store, it) { open(it) } }
+            unsettled.forEach { JobCard(store, it, showMoney = true) { open(it) } }
         }
 
         TextButton(onClick = { settings = !settings }) { Label(Icons.Default.Settings, "Ustawienia") }
@@ -108,7 +108,7 @@ fun JobsScreen(store: Store, go: (Screen) -> Unit) {
             }
         }.sortedBy { it.start }
         if (list.isEmpty()) Text("Brak zleceń.")
-        list.forEach { JobCard(store, it) { go(Screen.EditJob(it)) } }
+        list.forEach { JobCard(store, it, showMoney = filter != 0) { go(Screen.EditJob(it)) } }
         Button(onClick = { go(Screen.NewJob(Job())) }, Modifier.fillMaxWidth()) { Label(Icons.Default.Add, "Nowe zlecenie") }
     }
 }

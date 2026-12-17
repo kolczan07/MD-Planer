@@ -40,7 +40,7 @@ fun BillingScreen(store: Store, go: (Screen) -> Unit) {
         Title("Nierozliczone prace")
         if (unsettled.isEmpty()) Text("Wszystko rozliczone.")
         unsettled.forEach { job ->
-            JobCard(store, job) { go(Screen.EditJob(job)) }
+            JobCard(store, job, showMoney = true) { go(Screen.EditJob(job)) }
             Button(onClick = { store.save(job.copy(settled = true)) }) { Label(Icons.Default.CheckCircle, "Oznacz jako rozliczone") }
         }
 

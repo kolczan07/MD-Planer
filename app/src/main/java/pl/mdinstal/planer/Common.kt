@@ -114,16 +114,16 @@ fun DateDialog(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -
 }
 
 @Composable
-fun JobCard(store: Store, job: Job, onClick: () -> Unit) {
+fun JobCard(store: Store, job: Job, showMoney: Boolean = false, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(12.dp)) {
             Text(store.client(job.clientId)?.name ?: "Bez klienta", fontWeight = FontWeight.Bold)
-            Text(job.services.joinToString(", ") { it.label })
-            Text("${job.start?.pl() ?: "bez terminu"} · ${daysText(job.days)} · ${job.status.label}")
-            if (job.address.isNotBlank()) Text(job.address, style = MaterialTheme.typography.bodySmall)
-            if (job.createdBy.isNotBlank()) Text("Wpisał: ${job.createdBy}", style = MaterialTheme.typography.bodySmall)
-            job.priceNet?.let {
-                Text(money(it) + if (job.settled) " · rozliczone" else " · nierozliczone")
+            Text(
+                job.services.joinToString(", ") { it.label } + (job.start?.let { " · ${it.pl()}" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (showMoney) job.priceNet?.let {
+                Text(money(it) + if (job.settled) " · rozliczone" else " · nierozliczone", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
