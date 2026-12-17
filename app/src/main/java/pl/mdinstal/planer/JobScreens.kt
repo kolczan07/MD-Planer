@@ -84,6 +84,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
     var pickDate by remember { mutableStateOf(false) }
     var askHelper by remember { mutableStateOf<Helper?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var askFs by remember { mutableStateOf(false) }
     var freed by remember { mutableStateOf<List<LocalDate>>(emptyList()) }
     val isSaved = store.jobs.any { it.id == initial.id }
     val others = store.jobs.filter { it.id != job.id }
@@ -221,14 +222,19 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
                 finishedOn = job.finishedOn ?: today,
                 doneBy = job.doneBy + job.services.filter { it !in job.done }.associate { it.name to store.user },
             ) else job.copy(done = emptySet(), status = Status.UMOWIONE, finishedOn = null, doneBy = emptyMap())
+            if (finish && Service.POMPA in job.services) askFs = true
         }
         if (job.services.size > 1) job.services.sortedBy { it.ordinal }.forEach { service ->
             Check("${service.label} zrobione" + (job.doneBy[service.name]?.let { " ($it)" } ?: ""), service in job.done) {
                 val toggled = Planner.toggleDone(job, service, today)
+                if (service == Service.POMPA && service !in job.done) askFs = true
                 job = toggled.copy(
                     doneBy = if (service in toggled.done) toggled.doneBy + (service.name to store.user) else toggled.doneBy - service.name
                 )
             }
+        }
+        if (Service.POMPA in job.services && Service.POMPA in job.done) {
+            OutlinedButton(onClick = { askFs = true }) { Text("Poproś o FS") }
         }
         Text("Status")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -247,6 +253,30 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         Button(onClick = ::save, Modifier.fillMaxWidth(), enabled = valid) { Label(Icons.Default.Save, "Zapisz") }
         if (!valid) Text("Wybierz co najmniej jedną usługę i podaj poprawny czas.")
         if (isSaved) TextButton(onClick = { confirmDelete = true }) { Label(Icons.Default.Delete, "Usuń zlecenie") }
+    }
+
+    if (askFs) {
+        val buyer = store.fsBuyer
+        val amount = parseMoney(price)?.let(::money) ?: "brak kwoty"
+        val address = job.address.ifBlank { store.client(job.clientId)?.address.orEmpty() }
+        val body = "Dzień dobry,\n\nPani Justyno, potrzebujemy FS na $buyer, Montaż pompy ciepła, $address, $amount.\n\nPozdrawiam"
+        AlertDialog(
+            onDismissRequest = { askFs = false },
+            title = { Text("Poprosić o FS?") },
+            text = {
+                Text(
+                    if (store.fsEmail.isBlank()) "Najpierw wpisz adres e-mail w Ustawieniach (ekran Dziś)."
+                    else "Otworzę szkic maila do ${store.fsEmail}. Wysyłasz go sam.",
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = store.fsEmail.isNotBlank(), onClick = {
+                    composeMail(context, store.fsEmail, "Prośba o FS – $buyer, $address", body)
+                    askFs = false
+                }) { Text("Otwórz szkic") }
+            },
+            dismissButton = { TextButton(onClick = { askFs = false }) { Text("Nie teraz") } },
+        )
     }
 
     if (pickDate) DateDialog(job.start, { pickDate = false }) { job = job.copy(start = it) }

@@ -33,6 +33,11 @@ fun SettingsSection(store: Store) {
         var phone by remember { mutableStateOf(store.phone(helper)) }
         Field("Telefon do ${helper.label}", phone, { phone = it; store.setPhone(helper, it) }, KeyboardType.Phone)
     }
+    Title("Faktury (FS)")
+    var mail by remember { mutableStateOf(store.fsEmail) }
+    var buyer by remember { mutableStateOf(store.fsBuyer) }
+    Field("E-mail do prośby o FS", mail, { mail = it; store.fsEmail = it }, KeyboardType.Email)
+    Field("Nazwa w treści maila", buyer, { buyer = it; store.fsBuyer = it })
     Title("Synchronizacja")
     GoogleSyncCard(store)
     Title("Aktualizacje")

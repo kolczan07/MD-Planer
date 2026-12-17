@@ -56,6 +56,16 @@ fun dial(context: Context, phone: String) =
 fun navigate(context: Context, address: String) =
     open(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(address)}")))
 
+/** Otwiera aplikację pocztową ze szkicem. Nic nie wysyła samo. */
+fun composeMail(context: Context, to: String, subject: String, body: String) = open(
+    context,
+    Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).apply {
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(to))
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, body)
+    },
+)
+
 fun browse(context: Context, url: String) =
     open(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 

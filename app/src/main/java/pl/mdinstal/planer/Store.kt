@@ -112,6 +112,14 @@ class Store(context: Context) {
 
     fun client(id: String) = clients.firstOrNull { it.id == id }
 
+    /** Adres osoby od faktur i nazwa nabywcy do maila z prośbą o FS. */
+    var fsEmail: String
+        get() = prefs.getString("fs_email", "").orEmpty()
+        set(v) = prefs.edit().putString("fs_email", v.trim()).apply()
+    var fsBuyer: String
+        get() = prefs.getString("fs_buyer", "GeoEco").orEmpty()
+        set(v) = prefs.edit().putString("fs_buyer", v).apply()
+
     fun phone(helper: Helper): String = prefs.getString("phone_${helper.name}", "").orEmpty()
     fun setPhone(helper: Helper, phone: String) =
         prefs.edit().putString("phone_${helper.name}", phone).apply()
