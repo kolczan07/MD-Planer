@@ -71,7 +71,7 @@ object DriveSync {
 
     suspend fun authorize(ctx: Context, account: String?): DriveAuth {
         val b = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE)))
-        if (!account.isNullOrBlank()) b.setAccount(Account(account, "com.google"))
+        if (!account.isNullOrBlank() && account.contains("@")) b.setAccount(Account(account, "com.google"))
         val r = Identity.getAuthorizationClient(ctx).authorize(b.build()).awaitResult()
         val pi = r.pendingIntent
         return if (r.hasResolution() && pi != null) DriveAuth.NeedsUi(pi)
@@ -108,6 +108,14 @@ object DriveSync {
         val app = ctx.applicationContext
         bg.launch { syncQuiet(app, store) }
     }
+
+    /** Adres konta z Dysku (gdy Google nie podał go w wyniku autoryzacji). */
+    fun accountEmail(token: String): String? = try {
+        val url = "https://www.googleapis.com/drive/v3/about".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", "user(emailAddress)").build()
+        JSONObject(call(Request.Builder().url(url).header("Authorization", "Bearer $token").build()))
+            .optJSONObject("user")?.optString("emailAddress")?.ifEmpty { null }
+    } catch (e: Exception) { null }
 
     private fun findFileId(token: String): String? {
         val url = API.toHttpUrl().newBuilder()
@@ -171,7 +179,10 @@ fun GoogleSyncCard(store: Store) {
         scope.launch {
             busy = true
             try {
-                if (!email.isNullOrBlank()) { store.setPref("google_account", email); account = email }
+                val mail = if (!email.isNullOrBlank()) email
+                    else withContext(Dispatchers.IO) { DriveSync.accountEmail(token) }
+                val saved = mail ?: account.ifBlank { "?" }
+                store.setPref("google_account", saved); account = saved
                 val n = DriveSync.sync(store, token)
                 lastSync = store.getPref("last_sync").toLongOrNull() ?: 0L
                 status = "Gotowe. Zleceń: $n."
@@ -214,7 +225,7 @@ fun GoogleSyncCard(store: Store) {
         }
     }
 
-    Text(if (account.isBlank()) "Google: niepołączone" else "Google: $account")
+    Text(if (account.isBlank()) "Google: niepołączone" else if (account == "?") "Google: połączone" else "Google: $account")
     Text("Ostatnia synchronizacja: ${fmtSync(lastSync)}", style = MaterialTheme.typography.bodySmall)
     OutlinedButton(onClick = ::run, Modifier.fillMaxWidth(), enabled = !busy) {
         Text(if (account.isBlank()) "Połącz z Google i synchronizuj" else "Synchronizuj teraz")
