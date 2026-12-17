@@ -16,6 +16,7 @@ import java.time.LocalDate
  */
 object CalendarSync {
     const val SCOPE = "https://www.googleapis.com/auth/calendar.app.created"
+    const val READ_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly"
     private const val API = "https://www.googleapis.com/calendar/v3"
     private val http = OkHttpClient()
     private val json = "application/json; charset=UTF-8".toMediaType()
@@ -118,5 +119,73 @@ object CalendarSync {
         }
         store.setPref("cal_ids", known.joinToString(","))
         return wanted.size
+    }
+
+    private fun guessServices(text: String): Set<Service> {
+        val t = text.lowercase()
+        val out = linkedSetOf<Service>()
+        if ("instalac" in t || "elektryk" in t) out.add(Service.INSTALACJA)
+        if ("osprz" in t || "gniazd" in t || "włącznik" in t || "wlacznik" in t) out.add(Service.OSPRZET)
+        if ("bram" in t) out.add(Service.BRAMA)
+        if ("domofon" in t || "wideofon" in t) out.add(Service.DOMOFON)
+        if ("alarm" in t) out.add(Service.ALARM)
+        if ("kamer" in t || "monitoring" in t) out.add(Service.KAMERY)
+        if ("pomp" in t) out.add(Service.POMPA)
+        if ("oględz" in t || "ogledz" in t) out.add(Service.OGLEDZINY)
+        if (out.isEmpty()) out.add(Service.INNE)
+        return out
+    }
+
+    /** Jednorazowy import: wpisy z głównego kalendarza (od dziś, 2 lata do przodu) -> zlecenia. Nie nadpisuje istniejących. */
+    fun import(store: Store, token: String): Int {
+        val from = LocalDate.now()
+        val min = from.atStartOfDay(java.time.ZoneId.of("Europe/Warsaw")).toOffsetDateTime().toString()
+        val max = from.plusYears(2).atStartOfDay(java.time.ZoneId.of("Europe/Warsaw")).toOffsetDateTime().toString()
+        val existing = store.jobs.map { it.id }.toSet()
+        var added = 0
+        var page: String? = null
+        do {
+            val b = "$API/calendars/primary/events".toHttpUrl().newBuilder()
+                .addQueryParameter("timeMin", min).addQueryParameter("timeMax", max)
+                .addQueryParameter("singleEvents", "true").addQueryParameter("orderBy", "startTime")
+                .addQueryParameter("maxResults", "250")
+            if (page != null) b.addQueryParameter("pageToken", page)
+            val r = req(token, "GET", b.build().toString())
+            if (r.code !in 200..299) fail(r)
+            val o = JSONObject(r.body)
+            val items = o.optJSONArray("items")
+            for (i in 0 until (items?.length() ?: 0)) {
+                val e = items!!.getJSONObject(i)
+                if (e.optString("status") == "cancelled") continue
+                val st = e.optJSONObject("start") ?: continue
+                val en = e.optJSONObject("end")
+                val allDay = st.has("date")
+                val start = (if (allDay) st.optString("date") else st.optString("dateTime").take(10))
+                    .takeIf { it.length == 10 }?.let { LocalDate.parse(it) } ?: continue
+                var days = 1.0
+                if (allDay && en != null) {
+                    val endEx = LocalDate.parse(en.optString("date", start.plusDays(1).toString()))
+                    var n = 0; var d = start
+                    while (d.isBefore(endEx)) { if (Planner.isWorkday(d)) n++; d = d.plusDays(1) }
+                    days = n.coerceAtLeast(1).toDouble()
+                }
+                val title = e.optString("summary").ifBlank { "Wpis z kalendarza" }
+                val desc = e.optString("description")
+                val id = java.util.UUID.nameUUIDFromBytes(("gcal:" + e.optString("id")).toByteArray()).toString()
+                if (id in existing) continue
+                store.save(Job(
+                    id = id,
+                    address = e.optString("location"),
+                    services = guessServices("$title $desc"),
+                    scope = if (desc.isBlank()) title else "$title\n$desc",
+                    start = start,
+                    days = days,
+                    status = Status.UMOWIONE,
+                ))
+                added++
+            }
+            page = o.optString("nextPageToken").ifEmpty { null }
+        } while (page != null)
+        return added
     }
 }

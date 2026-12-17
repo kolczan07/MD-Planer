@@ -70,7 +70,7 @@ object DriveSync {
     private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     suspend fun authorize(ctx: Context, account: String?): DriveAuth {
-        val b = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE), Scope(CalendarSync.SCOPE)))
+        val b = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE), Scope(CalendarSync.SCOPE), Scope(CalendarSync.READ_SCOPE)))
         if (!account.isNullOrBlank() && account.contains("@")) b.setAccount(Account(account, "com.google"))
         val r = Identity.getAuthorizationClient(ctx).authorize(b.build()).awaitResult()
         val pi = r.pendingIntent
@@ -180,6 +180,7 @@ fun GoogleSyncCard(store: Store) {
     var status by remember { mutableStateOf("") }
     var calStatus by remember { mutableStateOf(store.getPref("cal_status")) }
     var busy by remember { mutableStateOf(false) }
+    var wantImport by remember { mutableStateOf(false) }
 
     fun finish(token: String, email: String?) {
         scope.launch {
@@ -189,10 +190,17 @@ fun GoogleSyncCard(store: Store) {
                     else withContext(Dispatchers.IO) { DriveSync.accountEmail(token) }
                 val saved = mail ?: account.ifBlank { "?" }
                 store.setPref("google_account", saved); account = saved
+                if (wantImport) {
+                    wantImport = false
+                    val hook = store.onChanged
+                    store.onChanged = null
+                    val k = try { withContext(Dispatchers.IO) { CalendarSync.import(store, token) } } finally { store.onChanged = hook }
+                    status = "Zaimportowano z kalendarza: $k."
+                }
                 val n = DriveSync.sync(store, token)
                 lastSync = store.getPref("last_sync").toLongOrNull() ?: 0L
                 calStatus = store.getPref("cal_status")
-                status = "Gotowe. Zleceń: $n."
+                status = (if (status.startsWith("Zaimportowano")) "$status " else "") + "Gotowe. Zleceń: $n."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -213,10 +221,11 @@ fun GoogleSyncCard(store: Store) {
         }
     }
 
-    fun run() {
+    fun run(import: Boolean = false) {
         scope.launch {
             busy = true
             status = ""
+            wantImport = import
             try {
                 when (val a = DriveSync.authorize(ctx, account.ifBlank { null })) {
                     is DriveAuth.Token -> finish(a.token, a.email ?: account)
@@ -234,8 +243,11 @@ fun GoogleSyncCard(store: Store) {
 
     Text(if (account.isBlank()) "Google: niepołączone" else if (account == "?") "Google: połączone" else "Google: $account")
     Text("Ostatnia synchronizacja: ${fmtSync(lastSync)}", style = MaterialTheme.typography.bodySmall)
-    OutlinedButton(onClick = ::run, Modifier.fillMaxWidth(), enabled = !busy) {
+    OutlinedButton(onClick = { run() }, Modifier.fillMaxWidth(), enabled = !busy) {
         Text(if (account.isBlank()) "Połącz z Google i synchronizuj" else "Synchronizuj teraz")
+    }
+    if (account.isNotBlank()) OutlinedButton(onClick = { run(true) }, Modifier.fillMaxWidth(), enabled = !busy) {
+        Text("Importuj wpisy z głównego kalendarza Google")
     }
     if (calStatus.isNotEmpty()) Text(calStatus, style = MaterialTheme.typography.bodySmall)
     if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall)
