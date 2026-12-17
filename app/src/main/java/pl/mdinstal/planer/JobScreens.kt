@@ -8,6 +8,9 @@ package pl.mdinstal.planer
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,6 +68,7 @@ private fun ClientPicker(store: Store, selected: String, onPick: (Client) -> Uni
 @Composable
 fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val today = LocalDate.now()
     var job by remember { mutableStateOf(initial) }
     var price by remember { mutableStateOf(initial.priceNet?.let { "%.2f".format(it / 100.0) } ?: "") }
@@ -74,6 +78,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var freed by remember { mutableStateOf<List<LocalDate>>(emptyList()) }
     val isSaved = store.jobs.any { it.id == initial.id }
+    val others = store.jobs.filter { it.id != job.id }
 
     val priceOk = price.isBlank() || parseMoney(price) != null
     val valid = job.services.isNotEmpty() && parseDays(days) != null && priceOk
@@ -119,7 +124,6 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         }
         if (job.start != null) TextButton(onClick = { job = job.copy(start = null) }) { Text("Usuń termin") }
         Field("Czas w dniach roboczych (co 0,5)", days, { days = it }, KeyboardType.Decimal)
-        val others = store.jobs.filter { it.id != job.id }
         if (Planner.conflicts(current(), others)) {
             Text("⚠ Ten termin nakłada się na inne zlecenie.", color = MaterialTheme.colorScheme.error)
         }
@@ -135,6 +139,53 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         Title("Materiały")
         Field("Lista materiałów", job.materials, { job = job.copy(materials = it) }, lines = 3)
         Check("Zamówione", job.materialsOrdered) { job = job.copy(materialsOrdered = !job.materialsOrdered) }
+
+        if (Service.OGLEDZINY in job.services) {
+            Title("Oględziny w okolicy")
+            var searching by remember { mutableStateOf(false) }
+            var near by remember { mutableStateOf<List<Geo.NearDay>?>(null) }
+            var failed by remember { mutableStateOf(false) }
+            OutlinedButton(
+                onClick = {
+                    searching = true; failed = false; near = null
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            Geo.nearbyDays(context, store, others, job.address, today)
+                        }
+                        near = result
+                        failed = result == null
+                        searching = false
+                    }
+                },
+                Modifier.fillMaxWidth(),
+                enabled = job.address.isNotBlank() && !searching,
+            ) { Text(if (searching) "Szukam…" else "Znajdź termin, gdy będziemy w pobliżu") }
+            if (job.address.isBlank()) Text("Podaj adres obiektu.")
+            if (failed) Text("Nie udało się ustalić położenia adresu (sprawdź adres i internet).", color = MaterialTheme.colorScheme.error)
+            near?.let { list ->
+                if (list.isEmpty()) Text("Nie planujemy prac w promieniu 15 km.")
+                list.forEach {
+                    val free = if (it.free >= 0.5) "wolne ${daysText(it.free)}" else "dzień zajęty"
+                    OutlinedButton(onClick = { job = job.copy(start = it.day) }, Modifier.fillMaxWidth()) {
+                        Text("${it.day.pl()} · ${"%.0f".format(it.km)} km od: ${it.who} · $free")
+                    }
+                }
+            }
+        }
+
+        job.services.sortedBy { it.ordinal }.forEach { service ->
+            val items = CHECKLISTS[service].orEmpty()
+            if (items.isNotEmpty()) {
+                val doneCount = items.count { checkKey(service, it) in job.checks }
+                Title("${service.label}: lista kontrolna ($doneCount/${items.size})")
+                items.forEach { item ->
+                    val key = checkKey(service, item)
+                    Check(item.text, key in job.checks) {
+                        job = job.copy(checks = if (key in job.checks) job.checks - key else job.checks + key)
+                    }
+                }
+            }
+        }
 
         Title("Wykonanie")
         job.services.sortedBy { it.ordinal }.forEach { service ->
@@ -156,6 +207,9 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         if (!priceOk) Text("Nieprawidłowa kwota.", color = MaterialTheme.colorScheme.error)
         Check("Rozliczone", job.settled) { job = job.copy(settled = !job.settled) }
 
+        if (isSaved) OutlinedButton(onClick = { Protocol.share(context, store, current()) }, Modifier.fillMaxWidth()) {
+            Text("Protokół odbioru (PDF)")
+        }
         Button(onClick = ::save, Modifier.fillMaxWidth(), enabled = valid) { Text("Zapisz") }
         if (!valid) Text("Wybierz co najmniej jedną usługę i podaj poprawny czas.")
         if (isSaved) TextButton(onClick = { confirmDelete = true }) { Text("Usuń zlecenie") }

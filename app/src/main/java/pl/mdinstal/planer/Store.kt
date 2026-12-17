@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import androidx.compose.runtime.mutableStateListOf
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.time.LocalDate
 
@@ -12,6 +13,9 @@ class Store(context: Context) {
     private val jobDir = File(context.filesDir, "data/jobs").apply { mkdirs() }
     private val clientDir = File(context.filesDir, "data/clients").apply { mkdirs() }
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    /** Wywoływane po każdej zmianie danych (np. synchronizacja z Dyskiem). */
+    var onChanged: (() -> Unit)? = null
 
     val jobs = mutableStateListOf<Job>()
     val clients = mutableStateListOf<Client>()
@@ -43,6 +47,7 @@ class Store(context: Context) {
         write(File(jobDir, "${j.id}.json"), toJson(j))
         jobs.removeAll { it.id == j.id }
         if (!j.deleted) jobs.add(j)
+        onChanged?.invoke()
     }
 
     fun save(client: Client) {
@@ -50,6 +55,46 @@ class Store(context: Context) {
         write(File(clientDir, "${c.id}.json"), toJson(c))
         clients.removeAll { it.id == c.id }
         if (!c.deleted) clients.add(c)
+        onChanged?.invoke()
+    }
+
+    fun getPref(key: String): String = prefs.getString(key, "").orEmpty()
+    fun setPref(key: String, value: String) = prefs.edit().putString(key, value).apply()
+
+    private fun rawAll(dir: File): List<JSONObject> =
+        dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
+            runCatching { JSONObject(AtomicFile(f).readFully().decodeToString()) }.getOrNull()
+        }
+
+    /** Scala dane z Dysku z lokalnymi (wygrywa nowszy updatedAt, usunięte też się synchronizują). Zwraca scalony JSON. */
+    fun mergeRemote(remote: JSONObject?): JSONObject {
+        val result = JSONObject()
+        for ((key, dir) in listOf("jobs" to jobDir, "clients" to clientDir)) {
+            val byId = linkedMapOf<String, JSONObject>()
+            rawAll(dir).forEach { byId[it.getString("id")] = it }
+            val arr = remote?.optJSONArray(key)
+            for (i in 0 until (arr?.length() ?: 0)) {
+                val r = arr!!.getJSONObject(i)
+                val id = r.getString("id")
+                val l = byId[id]
+                if (l == null || r.optLong("updatedAt") > l.optLong("updatedAt")) {
+                    byId[id] = r
+                    write(File(dir, "$id.json"), r)
+                }
+            }
+            val out = JSONArray()
+            byId.values.forEach { out.put(it) }
+            result.put(key, out)
+        }
+        return result
+    }
+
+    /** Ponowne wczytanie z plików (po scaleniu z Dyskiem). */
+    fun reload() {
+        val j = read(jobDir, ::jobFrom).filter { !it.deleted }
+        val c = read(clientDir, ::clientFrom).filter { !it.deleted }
+        jobs.clear(); jobs.addAll(j)
+        clients.clear(); clients.addAll(c)
     }
 
     fun client(id: String) = clients.firstOrNull { it.id == id }
@@ -74,12 +119,13 @@ class Store(context: Context) {
         .put("scope", j.scope).put("start", j.start?.toString() ?: "").put("days", j.days)
         .put("status", j.status.name).put("priceNet", j.priceNet ?: -1L).put("settled", j.settled)
         .put("materials", j.materials).put("materialsOrdered", j.materialsOrdered)
+        .put("checks", j.checks.joinToString(","))
         .put("helpers", JSONObject().also { h -> j.helpers.forEach { h.put(it.key.name, it.value) } })
         .put("finishedOn", j.finishedOn?.toString() ?: "")
         .put("updatedAt", j.updatedAt).put("deleted", j.deleted)
 
     private fun services(s: String) =
-        s.split(",").filter { it.isNotEmpty() }.map { Service.valueOf(it) }.toSet()
+        s.split(",").filter { it.isNotEmpty() }.mapNotNull { runCatching { Service.valueOf(it) }.getOrNull() }.toSet()
 
     private fun date(s: String) = s.takeIf { it.isNotEmpty() }?.let(LocalDate::parse)
 
@@ -99,6 +145,7 @@ class Store(context: Context) {
             settled = o.optBoolean("settled"),
             materials = o.optString("materials"),
             materialsOrdered = o.optBoolean("materialsOrdered"),
+            checks = o.optString("checks").split(",").filter { it.isNotEmpty() }.toSet(),
             helpers = Helper.entries.filter { helpers.has(it.name) }
                 .associateWith { helpers.getBoolean(it.name) },
             finishedOn = date(o.optString("finishedOn")),

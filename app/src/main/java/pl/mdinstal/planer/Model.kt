@@ -12,6 +12,7 @@ enum class Service(val label: String, val days: Double, val people: Int) {
     ALARM("System alarmowy", 1.0, 2),
     KAMERY("Kamery", 1.0, 2),
     POMPA("Pompa ciepła", 1.0, 2),
+    OGLEDZINY("Oględziny", 0.5, 2),
     INNE("Inne prace", 1.0, 2),
 }
 
@@ -60,6 +61,8 @@ data class Job(
     val settled: Boolean = false,
     val materials: String = "",
     val materialsOrdered: Boolean = false,
+    /** Odhaczone punkty list kontrolnych, klucze "USŁUGA:punkt". */
+    val checks: Set<String> = emptySet(),
     /** Pomocnik -> czy potwierdził. Brak wpisu = nie dzwonimy. */
     val helpers: Map<Helper, Boolean> = emptyMap(),
     /** Dzień faktycznego zakończenia. */

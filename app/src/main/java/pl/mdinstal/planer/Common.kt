@@ -135,5 +135,6 @@ val Service.color: Color
         Service.ALARM -> Color(0xFFDC2626)
         Service.KAMERY -> Color(0xFFDB2777)
         Service.POMPA -> Color(0xFF16A34A)
+        Service.OGLEDZINY -> Color(0xFFCA8A04)
         Service.INNE -> Color(0xFF64748B)
     }

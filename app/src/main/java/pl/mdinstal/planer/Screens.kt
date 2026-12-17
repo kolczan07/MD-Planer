@@ -28,8 +28,6 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
 
-private const val RELEASES = "https://github.com/kolczan07/MD-Planer/releases/latest"
-
 @Composable
 fun HomeScreen(store: Store, go: (Screen) -> Unit) {
     val context = LocalContext.current
@@ -90,13 +88,7 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
         }
 
         TextButton(onClick = { settings = !settings }) { Text("Ustawienia") }
-        if (settings) {
-            Helper.entries.forEach { helper ->
-                var phone by remember { mutableStateOf(store.phone(helper)) }
-                Field("Telefon do ${helper.label}", phone, { phone = it; store.setPhone(helper, it) }, KeyboardType.Phone)
-            }
-            OutlinedButton(onClick = { browse(context, RELEASES) }) { Text("Pobierz najnowszą wersję") }
-        }
+        if (settings) SettingsSection(store)
     }
 }
 

@@ -69,4 +69,19 @@ class PlannerTest {
         assertEquals("Wigilia", Planner.holidayName(d("2026-12-24")))
         assertEquals(null, Planner.holidayName(d("2026-12-23")))
     }
+
+    @Test
+    fun listyKontrolne() {
+        assertNull(CHECKLISTS[Service.INSTALACJA])
+        Service.entries.filter { it != Service.INSTALACJA }.forEach {
+            assertEquals(true, CHECKLISTS[it].orEmpty().isNotEmpty())
+            val ids = CHECKLISTS.getValue(it).map { c -> c.id }
+            assertEquals(ids.size, ids.toSet().size)
+        }
+    }
+
+    @Test
+    fun oglednzinyPolDnia() {
+        assertEquals(0.5, Planner.duration(setOf(Service.OGLEDZINY)), 0.0)
+    }
 }
