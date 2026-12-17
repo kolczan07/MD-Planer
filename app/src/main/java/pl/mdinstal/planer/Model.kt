@@ -61,8 +61,6 @@ data class Job(
     val settled: Boolean = false,
     val materials: String = "",
     val materialsOrdered: Boolean = false,
-    /** Odhaczone punkty list kontrolnych, klucze "USŁUGA:punkt". */
-    val checks: Set<String> = emptySet(),
     /** Pomocnik -> czy potwierdził. Brak wpisu = nie dzwonimy. */
     val helpers: Map<Helper, Boolean> = emptyMap(),
     /** Dzień faktycznego zakończenia. */

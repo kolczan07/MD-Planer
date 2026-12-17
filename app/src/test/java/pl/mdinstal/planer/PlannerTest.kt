@@ -71,13 +71,16 @@ class PlannerTest {
     }
 
     @Test
-    fun listyKontrolne() {
-        assertNull(CHECKLISTS[Service.INSTALACJA])
-        Service.entries.filter { it != Service.INSTALACJA }.forEach {
-            assertEquals(true, CHECKLISTS[it].orEmpty().isNotEmpty())
-            val ids = CHECKLISTS.getValue(it).map { c -> c.id }
-            assertEquals(ids.size, ids.toSet().size)
-        }
+    fun przypomnienieOMaterialeDwuetapowe() {
+        val j = job("2027-01-20", 5.0, Service.INSTALACJA)
+        assertNull(Planner.materialAlert(j, d("2027-01-12")))
+        assertEquals(Planner.MaterialAlert.TYDZIEN, Planner.materialAlert(j, d("2027-01-13")))
+        assertEquals(Planner.MaterialAlert.TYDZIEN, Planner.materialAlert(j, d("2027-01-16")))
+        assertEquals(Planner.MaterialAlert.TRZY_DNI, Planner.materialAlert(j, d("2027-01-17")))
+        assertEquals(Planner.MaterialAlert.TRZY_DNI, Planner.materialAlert(j, d("2027-01-20")))
+        assertNull(Planner.materialAlert(j, d("2027-01-21")))
+        assertNull(Planner.materialAlert(j.copy(materialsOrdered = true), d("2027-01-17")))
+        assertNull(Planner.materialAlert(job("2027-01-20", 0.5, Service.OGLEDZINY), d("2027-01-17")))
     }
 
     @Test

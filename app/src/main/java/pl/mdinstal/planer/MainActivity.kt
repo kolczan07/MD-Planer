@@ -52,6 +52,13 @@ class MainActivity : ComponentActivity() {
         val store = Store(applicationContext)
         store.onChanged = { DriveSync.syncInBackground(applicationContext, store) }
         readShare(intent)
+        MaterialWorker.schedule(applicationContext)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+                .launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent {
             val dark = when (store.theme) {
                 "dark" -> true

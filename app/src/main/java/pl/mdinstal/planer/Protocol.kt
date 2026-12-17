@@ -61,14 +61,8 @@ object Protocol {
         }
         if (job.scope.isNotBlank()) { line(""); line(job.scope) }
 
-        job.services.sortedBy { it.ordinal }.forEach { service ->
-            val items = CHECKLISTS[service].orEmpty()
-            if (items.isNotEmpty()) {
-                line("")
-                line("${service.label} - lista kontrolna", bold)
-                items.forEach { line("${if (checkKey(service, it) in job.checks) "[x]" else "[ ]"} ${it.text}") }
-            }
-        }
+        line("")
+        line("Materiał zamówiony: ${if (job.materialsOrdered) "tak" else "nie"}")
         job.priceNet?.let { line(""); line("Uzgodniona cena netto: ${money(it)}", bold) }
         line("")
         line("Uwagi: ______________________________________________")

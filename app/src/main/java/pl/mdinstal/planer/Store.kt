@@ -132,7 +132,6 @@ class Store(context: Context) {
         .put("scope", j.scope).put("start", j.start?.toString() ?: "").put("days", j.days)
         .put("status", j.status.name).put("priceNet", j.priceNet ?: -1L).put("settled", j.settled)
         .put("materials", j.materials).put("materialsOrdered", j.materialsOrdered)
-        .put("checks", j.checks.joinToString(","))
         .put("createdBy", j.createdBy).put("updatedBy", j.updatedBy)
         .put("doneBy", j.doneBy.entries.joinToString(",") { "${it.key}=${it.value}" })
         .put("lat", j.lat?.toString() ?: "").put("lon", j.lon?.toString() ?: "")
@@ -167,7 +166,6 @@ class Store(context: Context) {
                 .associate { it.substringBefore("=") to it.substringAfter("=") },
             lat = o.optString("lat").toDoubleOrNull(),
             lon = o.optString("lon").toDoubleOrNull(),
-            checks = o.optString("checks").split(",").filter { it.isNotEmpty() }.toSet(),
             helpers = Helper.entries.filter { helpers.has(it.name) }
                 .associateWith { helpers.getBoolean(it.name) },
             finishedOn = date(o.optString("finishedOn")),

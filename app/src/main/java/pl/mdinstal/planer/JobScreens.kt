@@ -170,7 +170,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
 
         Title("Materiały")
         Field("Lista materiałów", job.materials, { job = job.copy(materials = it) }, lines = 3)
-        Check("Zamówione", job.materialsOrdered) { job = job.copy(materialsOrdered = !job.materialsOrdered) }
+        Check("Zamówiony materiał", job.materialsOrdered) { job = job.copy(materialsOrdered = !job.materialsOrdered) }
 
         if (Service.OGLEDZINY in job.services) {
             Title("Oględziny w okolicy")
@@ -205,22 +205,17 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
             }
         }
 
-        job.services.sortedBy { it.ordinal }.forEach { service ->
-            val items = CHECKLISTS[service].orEmpty()
-            if (items.isNotEmpty()) {
-                val doneCount = items.count { checkKey(service, it) in job.checks }
-                Title("${service.label}: lista kontrolna ($doneCount/${items.size})")
-                items.forEach { item ->
-                    val key = checkKey(service, item)
-                    Check(item.text, key in job.checks) {
-                        job = job.copy(checks = if (key in job.checks) job.checks - key else job.checks + key)
-                    }
-                }
-            }
-        }
-
         Title("Wykonanie")
-        job.services.sortedBy { it.ordinal }.forEach { service ->
+        Check("Zakończone", job.status == Status.ZROBIONE) {
+            val finish = job.status != Status.ZROBIONE
+            job = if (finish) job.copy(
+                done = job.services,
+                status = Status.ZROBIONE,
+                finishedOn = job.finishedOn ?: today,
+                doneBy = job.doneBy + job.services.filter { it !in job.done }.associate { it.name to store.user },
+            ) else job.copy(done = emptySet(), status = Status.UMOWIONE, finishedOn = null, doneBy = emptyMap())
+        }
+        if (job.services.size > 1) job.services.sortedBy { it.ordinal }.forEach { service ->
             Check("${service.label} zrobione" + (job.doneBy[service.name]?.let { " ($it)" } ?: ""), service in job.done) {
                 val toggled = Planner.toggleDone(job, service, today)
                 job = toggled.copy(

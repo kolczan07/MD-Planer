@@ -201,4 +201,21 @@ object Planner {
             finishedOn = if (all) today else null,
         )
     }
+
+    enum class MaterialAlert { TYDZIEN, TRZY_DNI }
+
+    /**
+     * Które przypomnienie o zamówieniu materiału obowiązuje dziś: 4-7 dni przed startem (TYDZIEN)
+     * albo 0-3 dni przed startem (TRZY_DNI). Null, gdy materiał zamówiony, praca zaczęta lub to same oględziny.
+     */
+    fun materialAlert(job: Job, today: LocalDate): MaterialAlert? {
+        val start = job.start ?: return null
+        if (job.deleted || job.materialsOrdered || job.status != Status.UMOWIONE) return null
+        if (job.services.isNotEmpty() && job.services.all { it == Service.OGLEDZINY }) return null
+        return when (java.time.temporal.ChronoUnit.DAYS.between(today, start)) {
+            in 0L..3L -> MaterialAlert.TRZY_DNI
+            in 4L..7L -> MaterialAlert.TYDZIEN
+            else -> null
+        }
+    }
 }
