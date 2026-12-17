@@ -20,6 +20,8 @@ fun Onboarding(store: Store, onDone: () -> Unit) {
     var step by remember { mutableIntStateOf(0) }
     BackHandler(enabled = step > 0) { step-- }
 
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
     Page {
         Text("Krok ${step + 1} z $steps", style = MaterialTheme.typography.bodySmall)
         LinearProgressIndicator(progress = { (step + 1) / steps.toFloat() }, Modifier.fillMaxWidth())
@@ -68,5 +70,7 @@ fun Onboarding(store: Store, onDone: () -> Unit) {
                 Text(if (step == 2) "Dalej / pomiń" else "Dalej")
             } else Button(onClick = onDone) { Text("Zaczynamy") }
         }
+    }
+    }
     }
 }
