@@ -186,7 +186,7 @@ fun showOnMap(context: Context, job: Job, google: Boolean) {
 /** Przycisk "Z kontaktów": systemowy wybór kontaktu (bez zgody na całą książkę), zwraca nazwę i numer. */
 @Composable
 fun ContactButton(onPicked: (name: String, phone: String) -> Unit) {
-    val context = LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
     ) { res ->
@@ -209,5 +209,5 @@ fun ContactButton(onPicked: (name: String, phone: String) -> Unit) {
                 android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             ))
         } catch (e: Exception) { /* brak aplikacji Kontakty */ }
-    }) { Label(Icons.Default.Contacts, "Z kontaktów") }
+    }) { Label(androidx.compose.material.icons.Icons.Default.Contacts, "Z kontaktów") }
 }
