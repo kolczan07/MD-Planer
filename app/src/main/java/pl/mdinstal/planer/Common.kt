@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -209,5 +210,5 @@ fun ContactButton(onPicked: (name: String, phone: String) -> Unit) {
                 android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             ))
         } catch (e: Exception) { /* brak aplikacji Kontakty */ }
-    }) { Label(androidx.compose.material.icons.Icons.Default.Contacts, "Z kontaktów") }
+    }) { Label(Icons.Default.Contacts, "Z kontaktów") }
 }
