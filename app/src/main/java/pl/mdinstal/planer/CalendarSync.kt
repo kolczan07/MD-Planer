@@ -139,8 +139,10 @@ object CalendarSync {
     /** Jednorazowy import: wpisy z głównego kalendarza (od dziś, 2 lata do przodu) -> zlecenia. Nie nadpisuje istniejących. */
     fun import(store: Store, token: String): Int {
         val from = LocalDate.now()
-        val min = from.atStartOfDay(java.time.ZoneId.of("Europe/Warsaw")).toOffsetDateTime().toString()
-        val max = from.plusYears(2).atStartOfDay(java.time.ZoneId.of("Europe/Warsaw")).toOffsetDateTime().toString()
+        val zone = java.time.ZoneId.of("Europe/Warsaw")
+        val fmt = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
+        val min = fmt.format(from.atStartOfDay(zone))
+        val max = fmt.format(from.plusYears(2).atStartOfDay(zone))
         val existing = store.jobs.map { it.id }.toSet()
         var added = 0
         var page: String? = null
