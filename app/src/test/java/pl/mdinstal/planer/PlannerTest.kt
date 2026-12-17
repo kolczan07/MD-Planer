@@ -60,4 +60,13 @@ class PlannerTest {
         assertEquals(true, Planner.needsMaterial(j, d("2027-01-13")))
         assertEquals(false, Planner.needsMaterial(j.copy(materialsOrdered = true), d("2027-01-13")))
     }
+
+    @Test
+    fun holidayNames() {
+        assertEquals("Wielkanoc", Planner.holidayName(d("2027-03-28")))
+        assertEquals("Boże Ciało", Planner.holidayName(d("2027-05-27")))
+        assertEquals("Zielone Świątki", Planner.holidayName(d("2027-05-16")))
+        assertEquals("Wigilia", Planner.holidayName(d("2026-12-24")))
+        assertEquals(null, Planner.holidayName(d("2026-12-23")))
+    }
 }

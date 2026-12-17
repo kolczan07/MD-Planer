@@ -23,16 +23,33 @@ object Planner {
         return LocalDate.of(year, (h + l - 7 * m + 114) / 31, (h + l - 7 * m + 114) % 31 + 1)
     }
 
-    private val fixedHolidays = setOf(
-        1 to 1, 1 to 6, 5 to 1, 5 to 3, 8 to 15, 11 to 1, 11 to 11, 12 to 24, 12 to 25, 12 to 26,
+    private val fixedHolidays = mapOf(
+        (1 to 1) to "Nowy Rok",
+        (1 to 6) to "Trzech Króli",
+        (5 to 1) to "Święto Pracy",
+        (5 to 3) to "Święto Konstytucji 3 Maja",
+        (8 to 15) to "Wniebowzięcie NMP",
+        (11 to 1) to "Wszystkich Świętych",
+        (11 to 11) to "Święto Niepodległości",
+        (12 to 24) to "Wigilia",
+        (12 to 25) to "Boże Narodzenie",
+        (12 to 26) to "Drugi dzień Świąt",
     )
 
-    fun isHoliday(date: LocalDate): Boolean {
-        if ((date.monthValue to date.dayOfMonth) in fixedHolidays) return true
+    /** Nazwa polskiego święta ustawowo wolnego od pracy albo null. */
+    fun holidayName(date: LocalDate): String? {
+        fixedHolidays[date.monthValue to date.dayOfMonth]?.let { return it }
         val easter = easter(date.year)
-        // Poniedziałek Wielkanocny i Boże Ciało
-        return date == easter.plusDays(1) || date == easter.plusDays(60)
+        return when (date) {
+            easter -> "Wielkanoc"
+            easter.plusDays(1) -> "Poniedziałek Wielkanocny"
+            easter.plusDays(49) -> "Zielone Świątki"
+            easter.plusDays(60) -> "Boże Ciało"
+            else -> null
+        }
     }
+
+    fun isHoliday(date: LocalDate): Boolean = holidayName(date) != null
 
     fun isWorkday(date: LocalDate): Boolean =
         date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY && !isHoliday(date)

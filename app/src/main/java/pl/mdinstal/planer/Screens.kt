@@ -50,6 +50,9 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
         )
 
         Title(selected.pl())
+        Planner.holidayName(selected)?.let {
+            Text("Święto: $it (dzień wolny od pracy)", color = MaterialTheme.colorScheme.error)
+        }
         val onDay = jobs.filter { selected in Planner.occupancy(it) }
         if (onDay.isEmpty()) Text("Wolne.")
         onDay.forEach { job ->
@@ -241,9 +244,10 @@ fun MonthCalendar(
                                 }
                                 Text(
                                     day.dayOfMonth.toString(),
-                                    fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
+                                    fontWeight = if (day == today || Planner.isHoliday(day)) FontWeight.Bold else FontWeight.Normal,
                                     color = when {
                                         services.isNotEmpty() -> Color.White
+                                        Planner.isHoliday(day) -> colors.error
                                         !Planner.isWorkday(day) -> colors.outline
                                         else -> colors.onSurface
                                     },
