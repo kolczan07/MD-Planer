@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 
 sealed interface Screen {
     data object Home : Screen
-    data object Calendar : Screen
     data object Jobs : Screen
     data object Clients : Screen
     data object Finder : Screen
@@ -50,8 +49,7 @@ private fun App(store: Store) {
     BackHandler(enabled = stack.size > 1, onBack = back)
 
     val tabs = listOf(
-        Triple(Screen.Home, "Dziś", Icons.Default.Home),
-        Triple(Screen.Calendar, "Kalendarz", Icons.Default.DateRange),
+        Triple(Screen.Home, "Kalendarz", Icons.Default.DateRange),
         Triple(Screen.Jobs, "Zlecenia", Icons.Default.Build),
         Triple(Screen.Clients, "Klienci", Icons.Default.Person),
         Triple(Screen.Finder, "Wolne", Icons.Default.Search),
@@ -76,7 +74,6 @@ private fun App(store: Store) {
             key(stack.size, screen) {
                 when (screen) {
                     Screen.Home -> HomeScreen(store, go)
-                    Screen.Calendar -> CalendarScreen(store, go)
                     Screen.Jobs -> JobsScreen(store, go)
                     Screen.Clients -> ClientsScreen(store, go)
                     Screen.Finder -> FinderScreen(store, go)

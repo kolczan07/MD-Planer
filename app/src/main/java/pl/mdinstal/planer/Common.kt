@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -123,3 +124,16 @@ fun JobCard(store: Store, job: Job, onClick: () -> Unit) {
         }
     }
 }
+
+/** Kolor typu pracy w kalendarzu. */
+val Service.color: Color
+    get() = when (this) {
+        Service.INSTALACJA -> Color(0xFF2563EB)
+        Service.OSPRZET -> Color(0xFF0D9488)
+        Service.BRAMA -> Color(0xFFD97706)
+        Service.DOMOFON -> Color(0xFF7C3AED)
+        Service.ALARM -> Color(0xFFDC2626)
+        Service.KAMERY -> Color(0xFFDB2777)
+        Service.POMPA -> Color(0xFF16A34A)
+        Service.INNE -> Color(0xFF64748B)
+    }

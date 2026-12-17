@@ -5,13 +5,21 @@
 
 package pl.mdinstal.planer
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -28,10 +36,31 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
     val today = LocalDate.now()
     val jobs = store.jobs.sortedBy { it.start }
     var settings by remember { mutableStateOf(false) }
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var selected by remember { mutableStateOf(today) }
     val open: (Job) -> Unit = { go(Screen.EditJob(it)) }
 
     Page {
-        Button(onClick = { open(Job()) }, Modifier.fillMaxWidth()) { Text("+ Nowe zlecenie") }
+        MonthCalendar(
+            jobs = jobs,
+            month = month,
+            selected = selected,
+            onMonth = { month = it },
+            onSelect = { selected = it },
+        )
+
+        Title(selected.pl())
+        val onDay = jobs.filter { selected in Planner.occupancy(it) }
+        if (onDay.isEmpty()) Text("Wolne.")
+        onDay.forEach { job ->
+            JobCard(store, job) { open(job) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val phone = store.client(job.clientId)?.phone.orEmpty()
+                if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Text("Zadzwoń") }
+                if (job.address.isNotBlank()) OutlinedButton(onClick = { navigate(context, job.address) }) { Text("Nawiguj") }
+            }
+        }
+        Button(onClick = { open(Job(start = selected)) }, Modifier.fillMaxWidth()) { Text("+ Nowe zlecenie na ten dzień") }
 
         val material = jobs.filter { Planner.needsMaterial(it, today) }
         if (material.isNotEmpty()) {
@@ -44,21 +73,9 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
             waiting.forEach { JobCard(store, it) { open(it) } }
         }
 
-        Title("Dziś")
-        val now = jobs.filter { today in Planner.occupancy(it) }
-        if (now.isEmpty()) Text("Nic zaplanowanego.")
-        now.forEach { job ->
-            JobCard(store, job) { open(job) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val phone = store.client(job.clientId)?.phone.orEmpty()
-                if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Text("Zadzwoń") }
-                if (job.address.isNotBlank()) OutlinedButton(onClick = { navigate(context, job.address) }) { Text("Nawiguj") }
-            }
-        }
-
         Title("Najbliższe 7 dni")
         val week = jobs.filter { job ->
-            job !in now && Planner.occupancy(job).keys.any { it.isAfter(today) && !it.isAfter(today.plusDays(7)) }
+            Planner.occupancy(job).keys.any { it.isAfter(today) && !it.isAfter(today.plusDays(7)) }
         }
         if (week.isEmpty()) Text("Nic zaplanowanego.")
         week.forEach { JobCard(store, it) { open(it) } }
@@ -77,61 +94,6 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
             }
             OutlinedButton(onClick = { browse(context, RELEASES) }) { Text("Pobierz najnowszą wersję") }
         }
-    }
-}
-
-@Composable
-fun CalendarScreen(store: Store, go: (Screen) -> Unit) {
-    var month by remember { mutableStateOf(YearMonth.now()) }
-    var selected by remember { mutableStateOf(LocalDate.now()) }
-    val load = Planner.load(store.jobs)
-    val names = listOf("sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru")
-    val colors = MaterialTheme.colorScheme
-
-    Page {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { month = month.minusMonths(1) }) { Text("‹") }
-            Text("${names[month.monthValue - 1]} ${month.year}", Modifier.weight(1f), textAlign = TextAlign.Center)
-            TextButton(onClick = { month = month.plusMonths(1) }) { Text("›") }
-        }
-        Row {
-            listOf("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd").forEach {
-                Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
-            }
-        }
-        val offset = month.atDay(1).dayOfWeek.value - 1
-        val cells = List(offset) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
-        cells.chunked(7).forEach { week ->
-            Row {
-                (week + List(7 - week.size) { null }).forEach { day ->
-                    if (day == null) Spacer(Modifier.weight(1f)) else {
-                        val busy = load[day] ?: 0.0
-                        val color = when {
-                            day == selected -> colors.primary
-                            busy >= 1.0 -> colors.errorContainer
-                            busy > 0.0 -> colors.tertiaryContainer
-                            else -> colors.surface
-                        }
-                        Text(
-                            day.dayOfMonth.toString(),
-                            Modifier.weight(1f).padding(2.dp).background(color)
-                                .clickable { selected = day }.padding(vertical = 12.dp),
-                            textAlign = TextAlign.Center,
-                            color = when {
-                                day == selected -> colors.onPrimary
-                                !Planner.isWorkday(day) -> colors.outline
-                                else -> colors.onSurface
-                            },
-                        )
-                    }
-                }
-            }
-        }
-        Title(selected.pl())
-        val onDay = store.jobs.filter { selected in Planner.occupancy(it) }
-        if (onDay.isEmpty()) Text("Wolne.")
-        onDay.forEach { JobCard(store, it) { go(Screen.EditJob(it)) } }
-        OutlinedButton(onClick = { go(Screen.EditJob(Job(start = selected))) }) { Text("+ Dodaj na ten dzień") }
     }
 }
 
@@ -196,6 +158,111 @@ fun ClientScreen(store: Store, initial: Client, go: (Screen) -> Unit, back: () -
         if (history.isNotEmpty()) {
             Title("Prace u klienta")
             history.forEach { JobCard(store, it) { go(Screen.EditJob(it)) } }
+        }
+    }
+}
+
+private val monthNames = listOf(
+    "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
+    "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień",
+)
+
+/**
+ * Widżet kalendarza na dany miesiąc. Dzień z pracą ma tło w kolorze typu usługi
+ * (kilka usług tego dnia = kilka pasków obok siebie). Strzałki zmieniają miesiąc.
+ */
+@Composable
+fun MonthCalendar(
+    jobs: List<Job>,
+    month: YearMonth,
+    selected: LocalDate,
+    onMonth: (YearMonth) -> Unit,
+    onSelect: (LocalDate) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val today = LocalDate.now()
+
+    // dzień -> usługi wykonywane tego dnia (w stałej kolejności enuma)
+    val byDay: Map<LocalDate, List<Service>> = remember(jobs, month) {
+        val map = HashMap<LocalDate, MutableSet<Service>>()
+        jobs.forEach { job ->
+            Planner.occupancy(job).keys.forEach { day ->
+                if (YearMonth.from(day) == month) map.getOrPut(day) { linkedSetOf() }.addAll(job.services.ifEmpty { setOf(Service.INNE) })
+            }
+        }
+        map.mapValues { (_, v) -> Service.entries.filter { it in v } }
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onMonth(month.minusMonths(1)) }) {
+                    Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Poprzedni miesiąc")
+                }
+                Text(
+                    "${monthNames[month.monthValue - 1]} ${month.year}",
+                    Modifier.weight(1f).clickable { onMonth(YearMonth.from(today)); onSelect(today) },
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                IconButton(onClick = { onMonth(month.plusMonths(1)) }) {
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Następny miesiąc")
+                }
+            }
+            Row {
+                listOf("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd").forEach {
+                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            val offset = month.atDay(1).dayOfWeek.value - 1
+            val cells = List(offset) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+            cells.chunked(7).forEach { week ->
+                Row {
+                    (week + List(7 - week.size) { null }).forEach { day ->
+                        if (day == null) Spacer(Modifier.weight(1f).height(48.dp)) else {
+                            val services = byDay[day].orEmpty()
+                            val shape = RoundedCornerShape(8.dp)
+                            val border = when {
+                                day == selected -> BorderStroke(2.5.dp, colors.primary)
+                                day == today -> BorderStroke(1.5.dp, colors.onSurface)
+                                else -> null
+                            }
+                            Box(
+                                Modifier.weight(1f).height(48.dp).padding(2.dp)
+                                    .clip(shape)
+                                    .background(colors.surfaceVariant.copy(alpha = 0.4f))
+                                    .let { if (border != null) it.border(border, shape) else it }
+                                    .clickable { onSelect(day) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (services.isNotEmpty()) Row(Modifier.fillMaxSize()) {
+                                    services.take(3).forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it.color)) }
+                                }
+                                Text(
+                                    day.dayOfMonth.toString(),
+                                    fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
+                                    color = when {
+                                        services.isNotEmpty() -> Color.White
+                                        !Planner.isWorkday(day) -> colors.outline
+                                        else -> colors.onSurface
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            // legenda kolorów
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Service.entries.forEach {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(it.color))
+                        Spacer(Modifier.width(4.dp))
+                        Text(it.label, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
     }
 }
