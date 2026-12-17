@@ -134,7 +134,7 @@ class Store(context: Context) {
         .put("materials", j.materials).put("materialsOrdered", j.materialsOrdered)
         .put("createdBy", j.createdBy).put("updatedBy", j.updatedBy)
         .put("doneBy", j.doneBy.entries.joinToString(",") { "${it.key}=${it.value}" })
-        .put("lat", j.lat?.toString() ?: "").put("lon", j.lon?.toString() ?: "")
+        .put("saturday", j.saturday).put("lat", j.lat?.toString() ?: "").put("lon", j.lon?.toString() ?: "")
         .put("helpers", JSONObject().also { h -> j.helpers.forEach { h.put(it.key.name, it.value) } })
         .put("finishedOn", j.finishedOn?.toString() ?: "")
         .put("updatedAt", j.updatedAt).put("deleted", j.deleted)
@@ -164,6 +164,7 @@ class Store(context: Context) {
             updatedBy = o.optString("updatedBy"),
             doneBy = o.optString("doneBy").split(",").filter { it.contains("=") }
                 .associate { it.substringBefore("=") to it.substringAfter("=") },
+            saturday = o.optBoolean("saturday"),
             lat = o.optString("lat").toDoubleOrNull(),
             lon = o.optString("lon").toDoubleOrNull(),
             helpers = Helper.entries.filter { helpers.has(it.name) }

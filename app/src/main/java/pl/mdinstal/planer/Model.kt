@@ -75,4 +75,6 @@ data class Job(
     /** Punkt wskazany na mapie (Google Maps / OpenStreetMap); gdy brak, używamy adresu. */
     val lat: Double? = null,
     val lon: Double? = null,
+    /** Zlecenie obejmuje też soboty (sobota pracująca). */
+    val saturday: Boolean = false,
 )

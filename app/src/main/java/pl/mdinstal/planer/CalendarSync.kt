@@ -47,11 +47,11 @@ object CalendarSync {
     }
 
     /** Ostatni dzień pracy zlecenia (z pominięciem weekendów i świąt). */
-    private fun lastDay(start: LocalDate, days: Double): LocalDate {
+    private fun lastDay(j: Job, start: LocalDate, days: Double): LocalDate {
         var left = Math.ceil(days).toInt().coerceAtLeast(1)
         var d = start
         while (true) {
-            if (Planner.isWorkday(d)) left--
+            if (Planner.isWorkday(d) || Planner.workingSaturday(j, d)) left--
             if (left <= 0) return d
             d = d.plusDays(1)
         }
@@ -60,7 +60,7 @@ object CalendarSync {
     private fun eventId(jobId: String) = "mdp" + jobId.replace("-", "").lowercase()
 
     private fun event(store: Store, j: Job): JSONObject {
-        val last = lastDay(j.start!!, j.days)
+        val last = lastDay(j, j.start!!, j.days)
         val services = j.services.joinToString(", ") { it.label }.ifEmpty { "Zlecenie" }
         val client = store.client(j.clientId)?.name.orEmpty()
         val tag = if (j.status == Status.ZAPYTANIE || j.status == Status.WYCENA) "[${j.status.label}] " else ""

@@ -54,6 +54,10 @@ object Planner {
     fun isWorkday(date: LocalDate): Boolean =
         date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY && !isHoliday(date)
 
+    /** Sobota, którą zlecenie oznaczone jako "sobota pracująca" wlicza do pracy (poza świętami). */
+    fun workingSaturday(job: Job, day: LocalDate): Boolean =
+        job.saturday && day.dayOfWeek == DayOfWeek.SATURDAY && !isHoliday(day)
+
     /** Domyślny czas zlecenia: suma usług, z uwzględnieniem par robionych w jeden dzień. */
     fun duration(services: Set<Service>): Double {
         var total = services.sumOf { it.days }
@@ -78,7 +82,7 @@ object Planner {
         var day: LocalDate = start
         var left = job.days
         while (left > 0.0) {
-            if (day == start || isWorkday(day)) {
+            if (day == start || isWorkday(day) || workingSaturday(job, day)) {
                 val part = minOf(1.0, left)
                 result[day] = part
                 left -= part

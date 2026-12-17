@@ -156,6 +156,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         }
         if (job.start != null) TextButton(onClick = { job = job.copy(start = null) }) { Text("Usuń termin") }
         Field("Czas w dniach roboczych (co 0,5)", days, { days = it }, KeyboardType.Decimal)
+        Check("Sobota pracująca", job.saturday) { job = job.copy(saturday = !job.saturday) }
         if (Planner.conflicts(current(), others)) {
             Label(Icons.Default.Warning, "Ten termin nakłada się na inne zlecenie.")
         }
