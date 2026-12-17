@@ -69,4 +69,12 @@ data class Job(
     val finishedOn: LocalDate? = null,
     val updatedAt: Long = 0,
     val deleted: Boolean = false,
+    /** Kto wpisał zlecenie i kto zmienił je jako ostatni (Marcin / Daniel). */
+    val createdBy: String = "",
+    val updatedBy: String = "",
+    /** Usługa -> kto odhaczył jako zrobioną. */
+    val doneBy: Map<String, String> = emptyMap(),
+    /** Punkt wskazany na mapie (Google Maps / OpenStreetMap); gdy brak, używamy adresu. */
+    val lat: Double? = null,
+    val lon: Double? = null,
 )

@@ -6,6 +6,8 @@
 package pl.mdinstal.planer
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -39,7 +41,7 @@ fun BillingScreen(store: Store, go: (Screen) -> Unit) {
         if (unsettled.isEmpty()) Text("Wszystko rozliczone.")
         unsettled.forEach { job ->
             JobCard(store, job) { go(Screen.EditJob(job)) }
-            Button(onClick = { store.save(job.copy(settled = true)) }) { Text("Oznacz jako rozliczone") }
+            Button(onClick = { store.save(job.copy(settled = true)) }) { Label(Icons.Default.CheckCircle, "Oznacz jako rozliczone") }
         }
 
         val unpaidDays = unsettled.mapNotNull { j -> j.finishedOn?.let { j to java.time.temporal.ChronoUnit.DAYS.between(it, LocalDate.now()) } }

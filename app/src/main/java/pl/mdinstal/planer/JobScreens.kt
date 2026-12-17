@@ -6,6 +6,8 @@
 package pl.mdinstal.planer
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +40,7 @@ private fun ClientPicker(store: Store, selected: String, onPick: (Client) -> Uni
         Text(store.client(selected)?.name ?: "Wybierz klienta")
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        DropdownMenuItem(text = { Text("+ Nowy klient") }, onClick = { open = false; adding = true })
+        DropdownMenuItem(text = { Label(Icons.Default.PersonAdd, "Nowy klient") }, onClick = { open = false; adding = true })
         store.clients.sortedBy { it.name.lowercase() }.forEach {
             DropdownMenuItem(text = { Text(it.name) }, onClick = { onPick(it); open = false })
         }
@@ -94,14 +96,44 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
 
     Page {
         Title(if (isSaved) "Zlecenie" else "Nowe zlecenie")
+        if (isSaved) Text(
+            "Wpisał: ${job.createdBy.ifBlank { "-" }} · ostatnio zmienił: ${job.updatedBy.ifBlank { "-" }}",
+            style = MaterialTheme.typography.bodySmall,
+        )
         ClientPicker(store, job.clientId) {
             job = job.copy(clientId = it.id, address = job.address.ifBlank { it.address })
         }
         Field("Adres obiektu", job.address, { job = job.copy(address = it) })
+        Title("Lokalizacja")
+        val hasPoint = job.lat != null && job.lon != null
+        Text(
+            if (hasPoint) "Punkt na mapie: ${"%.5f".format(job.lat)}, ${"%.5f".format(job.lon)}"
+            else "Bez punktu na mapie (użyję adresu). W Google Maps albo OpenStreetMap wybierz Udostępnij i MD-Planer.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { showOnMap(context, job, google = true) }, enabled = hasPlace(job)) { Label(Icons.Default.Map, "Google Maps") }
+            OutlinedButton(onClick = { showOnMap(context, job, google = false) }, enabled = hasPlace(job)) { Label(Icons.Default.Public, "OpenStreetMap") }
+            if (hasPoint) OutlinedButton(onClick = { job = job.copy(lat = null, lon = null) }) { Label(Icons.Default.LocationOff, "Usuń punkt") }
+        }
+        var link by remember { mutableStateOf("") }
+        var linkMsg by remember { mutableStateOf("") }
+        Field("Wklej link z map albo współrzędne", link, { link = it; linkMsg = "" })
+        if (link.isNotBlank()) OutlinedButton(onClick = {
+            scope.launch {
+                val p = withContext(Dispatchers.IO) { Geo.parseMapLink(link) }
+                if (p != null) {
+                    job = job.copy(lat = p.lat, lon = p.lon)
+                    link = ""
+                } else linkMsg = "Nie rozpoznano lokalizacji w tym tekście."
+            }
+        }) { Label(Icons.Default.PinDrop, "Użyj tej lokalizacji") }
+        if (linkMsg.isNotEmpty()) Text(linkMsg, color = MaterialTheme.colorScheme.error)
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val phone = store.client(job.clientId)?.phone.orEmpty()
-            if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Text("Zadzwoń") }
-            if (job.address.isNotBlank()) OutlinedButton(onClick = { navigate(context, job.address) }) { Text("Nawiguj") }
+            if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Label(Icons.Default.Call, "Zadzwoń") }
+            if (hasPlace(job)) OutlinedButton(onClick = { navigateJob(context, job) }) { Label(Icons.Default.Navigation, "Nawiguj") }
         }
 
         Title("Usługi")
@@ -125,7 +157,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         if (job.start != null) TextButton(onClick = { job = job.copy(start = null) }) { Text("Usuń termin") }
         Field("Czas w dniach roboczych (co 0,5)", days, { days = it }, KeyboardType.Decimal)
         if (Planner.conflicts(current(), others)) {
-            Text("⚠ Ten termin nakłada się na inne zlecenie.", color = MaterialTheme.colorScheme.error)
+            Label(Icons.Default.Warning, "Ten termin nakłada się na inne zlecenie.")
         }
 
         job.helpers.forEach { (helper, confirmed) ->
@@ -133,7 +165,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
                 job = job.copy(helpers = job.helpers + (helper to !confirmed))
             }
             val phone = store.phone(helper)
-            if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Text("Zadzwoń do ${helper.label}") }
+            if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Label(Icons.Default.Call, "Zadzwoń do ${helper.label}") }
         }
 
         Title("Materiały")
@@ -150,7 +182,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
                     searching = true; failed = false; near = null
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
-                            Geo.nearbyDays(context, store, others, job.address, today)
+                            Geo.nearbyDays(context, store, others, job.address, today, known = if (job.lat != null && job.lon != null) Geo.Point(job.lat!!, job.lon!!) else null)
                         }
                         near = result
                         failed = result == null
@@ -158,9 +190,9 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
                     }
                 },
                 Modifier.fillMaxWidth(),
-                enabled = job.address.isNotBlank() && !searching,
+                enabled = hasPlace(job) && !searching,
             ) { Text(if (searching) "Szukam…" else "Znajdź termin, gdy będziemy w pobliżu") }
-            if (job.address.isBlank()) Text("Podaj adres obiektu.")
+            if (!hasPlace(job)) Text("Podaj adres albo wskaż punkt na mapie.")
             if (failed) Text("Nie udało się ustalić położenia adresu (sprawdź adres i internet).", color = MaterialTheme.colorScheme.error)
             near?.let { list ->
                 if (list.isEmpty()) Text("Nie planujemy prac w promieniu 15 km.")
@@ -189,8 +221,11 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
 
         Title("Wykonanie")
         job.services.sortedBy { it.ordinal }.forEach { service ->
-            Check("${service.label} zrobione", service in job.done) {
-                job = Planner.toggleDone(job, service, today)
+            Check("${service.label} zrobione" + (job.doneBy[service.name]?.let { " ($it)" } ?: ""), service in job.done) {
+                val toggled = Planner.toggleDone(job, service, today)
+                job = toggled.copy(
+                    doneBy = if (service in toggled.done) toggled.doneBy + (service.name to store.user) else toggled.doneBy - service.name
+                )
             }
         }
         Text("Status")
@@ -208,11 +243,11 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         Check("Rozliczone", job.settled) { job = job.copy(settled = !job.settled) }
 
         if (isSaved) OutlinedButton(onClick = { Protocol.share(context, store, current()) }, Modifier.fillMaxWidth()) {
-            Text("Protokół odbioru (PDF)")
+            Label(Icons.Default.PictureAsPdf, "Protokół odbioru (PDF)")
         }
-        Button(onClick = ::save, Modifier.fillMaxWidth(), enabled = valid) { Text("Zapisz") }
+        Button(onClick = ::save, Modifier.fillMaxWidth(), enabled = valid) { Label(Icons.Default.Save, "Zapisz") }
         if (!valid) Text("Wybierz co najmniej jedną usługę i podaj poprawny czas.")
-        if (isSaved) TextButton(onClick = { confirmDelete = true }) { Text("Usuń zlecenie") }
+        if (isSaved) TextButton(onClick = { confirmDelete = true }) { Label(Icons.Default.Delete, "Usuń zlecenie") }
     }
 
     if (pickDate) DateDialog(job.start, { pickDate = false }) { job = job.copy(start = it) }
@@ -253,9 +288,9 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
                         Text("${client?.name ?: "Bez klienta"}: ${other.services.joinToString { it.label }}, ${other.start?.pl()}")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             client?.phone?.takeIf { it.isNotBlank() }?.let { phone ->
-                                OutlinedButton(onClick = { dial(context, phone) }) { Text("Zadzwoń") }
+                                OutlinedButton(onClick = { dial(context, phone) }) { Label(Icons.Default.Call, "Zadzwoń") }
                             }
-                            Button(onClick = { store.save(other.copy(start = freed.first())); back() }) { Text("Przenieś") }
+                            Button(onClick = { store.save(other.copy(start = freed.first())); back() }) { Label(Icons.Default.Event, "Przenieś") }
                         }
                     }
                 }
@@ -294,7 +329,7 @@ fun FinderScreen(store: Store, go: (Screen) -> Unit) {
                         }
                         Button(onClick = {
                             go(Screen.EditJob(Job(services = services, start = slot.start, days = length)))
-                        }) { Text("Zaplanuj") }
+                        }) { Label(Icons.Default.EventAvailable, "Zaplanuj") }
                     }
                 }
             }

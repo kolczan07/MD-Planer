@@ -2,6 +2,8 @@ package pl.mdinstal.planer
 
 import android.content.Context
 import android.location.Geocoder
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.asin
@@ -21,6 +23,50 @@ object Geo {
         val h = sin(dLat / 2) * sin(dLat / 2) +
             cos(Math.toRadians(a.lat)) * cos(Math.toRadians(b.lat)) * sin(dLon / 2) * sin(dLon / 2)
         return 2 * r * asin(sqrt(h))
+    }
+
+    private val http = OkHttpClient()
+    private val num = "(-?\\d{1,3}\\.\\d+)"
+
+    private fun valid(lat: Double, lon: Double) = lat in -90.0..90.0 && lon in -180.0..180.0
+
+    /**
+     * Wyciąga punkt z linku Google Maps / OpenStreetMap (także skróconego), z udostępnionego tekstu
+     * albo z samych współrzędnych ("52.1234, 21.5678"). Blokuje (rozwija skrócone linki), wołać poza głównym wątkiem.
+     */
+    fun parseMapLink(text: String): Point? {
+        var url = Regex("https?://\\S+").find(text)?.value
+        if (url != null && (url.contains("goo.gl") || url.contains("maps.app"))) {
+            url = runCatching {
+                http.newCall(Request.Builder().url(url!!).build()).execute().use { it.request.url.toString() }
+            }.getOrDefault(url)
+        }
+        val source = url ?: text
+        val patterns = listOf(
+            Regex("@$num,$num"),
+            Regex("!3d$num!4d$num"),
+            Regex("[?&](?:q|ll|query|destination|center)=$num(?:,|%2C)$num"),
+            Regex("mlat=$num&mlon=$num"),
+            Regex("#map=\\d+/$num/$num"),
+            Regex("$num\\s*[,; ]\\s*$num"),
+        )
+        for (p in patterns) {
+            val m = p.find(source) ?: continue
+            val lat = m.groupValues[1].toDoubleOrNull() ?: continue
+            val lon = m.groupValues[2].toDoubleOrNull() ?: continue
+            if (valid(lat, lon)) return Point(lat, lon)
+        }
+        return null
+    }
+
+    /** Tekst bez linków (np. nazwa i adres z udostępnionego miejsca) do pola adresu. */
+    fun addressFromShared(text: String): String =
+        text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("http") }.joinToString(", ")
+
+    fun jobPoint(context: Context, store: Store, job: Job): Point? {
+        val lat = job.lat
+        val lon = job.lon
+        return if (lat != null && lon != null) Point(lat, lon) else locate(context, store, job.address)
     }
 
     /** Blokuje (sieć), więc wołać poza głównym wątkiem. Wyniki trafiają do pamięci podręcznej. */
@@ -53,13 +99,14 @@ object Geo {
         address: String,
         from: LocalDate,
         radiusKm: Double = 15.0,
+        known: Point? = null,
     ): List<NearDay>? {
-        val target = locate(context, store, address) ?: return null
+        val target = known ?: locate(context, store, address) ?: return null
         val load = Planner.load(jobs)
         val result = mutableListOf<NearDay>()
         for (job in jobs) {
-            if (job.status == Status.ZROBIONE || job.address.isBlank()) continue
-            val point = locate(context, store, job.address) ?: continue
+            if (job.status == Status.ZROBIONE) continue
+            val point = jobPoint(context, store, job) ?: continue
             val km = distanceKm(target, point)
             if (km > radiusKm) continue
             val who = store.client(job.clientId)?.name ?: job.address

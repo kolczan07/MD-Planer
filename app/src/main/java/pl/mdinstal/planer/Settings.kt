@@ -7,10 +7,27 @@ package pl.mdinstal.planer
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
+
+val USERS = listOf("Marcin", "Daniel")
 
 @Composable
 fun SettingsSection(store: Store) {
+    Title("Wygląd")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("light" to "Jasny", "dark" to "Ciemny", "system" to "Systemowy").forEach { (key, label) ->
+            FilterChip(selected = store.theme == key, onClick = { store.setTheme(key) }, label = { Text(label) })
+        }
+    }
+    Title("Użytkownik")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        USERS.forEach { name ->
+            FilterChip(selected = store.user == name, onClick = { store.setUser(name) }, label = { Text(name) })
+        }
+    }
     Title("Pomocnicy")
     Helper.entries.forEach { helper ->
         var phone by remember { mutableStateOf(store.phone(helper)) }

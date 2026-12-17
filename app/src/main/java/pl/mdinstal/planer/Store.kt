@@ -2,7 +2,10 @@ package pl.mdinstal.planer
 
 import android.content.Context
 import android.util.AtomicFile
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
@@ -13,6 +16,16 @@ class Store(context: Context) {
     private val jobDir = File(context.filesDir, "data/jobs").apply { mkdirs() }
     private val clientDir = File(context.filesDir, "data/clients").apply { mkdirs() }
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    /** Motyw: "light", "dark" albo "system". */
+    var theme by mutableStateOf(prefs.getString("theme", "system").orEmpty().ifBlank { "system" })
+        private set
+    fun setTheme(value: String) { theme = value; prefs.edit().putString("theme", value).apply() }
+
+    /** Kto korzysta z tego telefonu: "Marcin" albo "Daniel" (bez hasła). */
+    var user by mutableStateOf(prefs.getString("user", "").orEmpty())
+        private set
+    fun setUser(value: String) { user = value; prefs.edit().putString("user", value).apply() }
 
     /** Wywoływane po każdej zmianie danych (np. synchronizacja z Dyskiem). */
     var onChanged: (() -> Unit)? = null
@@ -43,7 +56,7 @@ class Store(context: Context) {
     }
 
     fun save(job: Job) {
-        val j = job.copy(updatedAt = System.currentTimeMillis())
+        val j = job.copy(updatedAt = System.currentTimeMillis(), updatedBy = user, createdBy = job.createdBy.ifBlank { user })
         write(File(jobDir, "${j.id}.json"), toJson(j))
         jobs.removeAll { it.id == j.id }
         if (!j.deleted) jobs.add(j)
@@ -120,6 +133,9 @@ class Store(context: Context) {
         .put("status", j.status.name).put("priceNet", j.priceNet ?: -1L).put("settled", j.settled)
         .put("materials", j.materials).put("materialsOrdered", j.materialsOrdered)
         .put("checks", j.checks.joinToString(","))
+        .put("createdBy", j.createdBy).put("updatedBy", j.updatedBy)
+        .put("doneBy", j.doneBy.entries.joinToString(",") { "${it.key}=${it.value}" })
+        .put("lat", j.lat?.toString() ?: "").put("lon", j.lon?.toString() ?: "")
         .put("helpers", JSONObject().also { h -> j.helpers.forEach { h.put(it.key.name, it.value) } })
         .put("finishedOn", j.finishedOn?.toString() ?: "")
         .put("updatedAt", j.updatedAt).put("deleted", j.deleted)
@@ -145,6 +161,12 @@ class Store(context: Context) {
             settled = o.optBoolean("settled"),
             materials = o.optString("materials"),
             materialsOrdered = o.optBoolean("materialsOrdered"),
+            createdBy = o.optString("createdBy"),
+            updatedBy = o.optString("updatedBy"),
+            doneBy = o.optString("doneBy").split(",").filter { it.contains("=") }
+                .associate { it.substringBefore("=") to it.substringAfter("=") },
+            lat = o.optString("lat").toDoubleOrNull(),
+            lon = o.optString("lon").toDoubleOrNull(),
             checks = o.optString("checks").split(",").filter { it.isNotEmpty() }.toSet(),
             helpers = Helper.entries.filter { helpers.has(it.name) }
                 .associateWith { helpers.getBoolean(it.name) },

@@ -11,8 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,20 +56,20 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
             JobCard(store, job) { open(job) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val phone = store.client(job.clientId)?.phone.orEmpty()
-                if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Text("Zadzwoń") }
-                if (job.address.isNotBlank()) OutlinedButton(onClick = { navigate(context, job.address) }) { Text("Nawiguj") }
+                if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Label(Icons.Default.Call, "Zadzwoń") }
+                if (hasPlace(job)) OutlinedButton(onClick = { navigateJob(context, job) }) { Label(Icons.Default.Navigation, "Nawiguj") }
             }
         }
-        Button(onClick = { open(Job(start = selected)) }, Modifier.fillMaxWidth()) { Text("+ Nowe zlecenie na ten dzień") }
+        Button(onClick = { open(Job(start = selected)) }, Modifier.fillMaxWidth()) { Label(Icons.Default.Add, "Nowe zlecenie na ten dzień") }
 
         val material = jobs.filter { Planner.needsMaterial(it, today) }
         if (material.isNotEmpty()) {
-            Title("⚠ Zamów materiał")
+            WarnTitle("Zamów materiał")
             material.forEach { JobCard(store, it) { open(it) } }
         }
         val waiting = jobs.filter { it.status != Status.ZROBIONE && it.helpers.containsValue(false) }
         if (waiting.isNotEmpty()) {
-            Title("⚠ Pomocnik nie potwierdził")
+            WarnTitle("Pomocnik nie potwierdził")
             waiting.forEach { JobCard(store, it) { open(it) } }
         }
 
@@ -87,7 +86,7 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
             unsettled.forEach { JobCard(store, it) { open(it) } }
         }
 
-        TextButton(onClick = { settings = !settings }) { Text("Ustawienia") }
+        TextButton(onClick = { settings = !settings }) { Label(Icons.Default.Settings, "Ustawienia") }
         if (settings) SettingsSection(store)
     }
 }
@@ -110,7 +109,7 @@ fun JobsScreen(store: Store, go: (Screen) -> Unit) {
         }.sortedBy { it.start }
         if (list.isEmpty()) Text("Brak zleceń.")
         list.forEach { JobCard(store, it) { go(Screen.EditJob(it)) } }
-        Button(onClick = { go(Screen.EditJob(Job())) }, Modifier.fillMaxWidth()) { Text("+ Nowe zlecenie") }
+        Button(onClick = { go(Screen.EditJob(Job())) }, Modifier.fillMaxWidth()) { Label(Icons.Default.Add, "Nowe zlecenie") }
     }
 }
 
@@ -118,7 +117,7 @@ fun JobsScreen(store: Store, go: (Screen) -> Unit) {
 fun ClientsScreen(store: Store, go: (Screen) -> Unit) {
     var query by remember { mutableStateOf("") }
     Page {
-        Button(onClick = { go(Screen.EditClient(Client())) }, Modifier.fillMaxWidth()) { Text("+ Nowy klient") }
+        Button(onClick = { go(Screen.EditClient(Client())) }, Modifier.fillMaxWidth()) { Label(Icons.Default.PersonAdd, "Nowy klient") }
         Field("Szukaj", query, { query = it })
         store.clients
             .filter { "${it.name} ${it.phone} ${it.address}".contains(query, ignoreCase = true) }
@@ -145,9 +144,9 @@ fun ClientScreen(store: Store, initial: Client, go: (Screen) -> Unit, back: () -
         Field("Adres", client.address, { client = client.copy(address = it) })
         Field("Uwagi", client.notes, { client = client.copy(notes = it) }, lines = 3)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { store.save(client); back() }, enabled = client.name.isNotBlank()) { Text("Zapisz") }
-            if (client.phone.isNotBlank()) OutlinedButton(onClick = { dial(context, client.phone) }) { Text("Zadzwoń") }
-            if (client.address.isNotBlank()) OutlinedButton(onClick = { navigate(context, client.address) }) { Text("Nawiguj") }
+            Button(onClick = { store.save(client); back() }, enabled = client.name.isNotBlank()) { Label(Icons.Default.Save, "Zapisz") }
+            if (client.phone.isNotBlank()) OutlinedButton(onClick = { dial(context, client.phone) }) { Label(Icons.Default.Call, "Zadzwoń") }
+            if (client.address.isNotBlank()) OutlinedButton(onClick = { navigate(context, client.address) }) { Label(Icons.Default.Navigation, "Nawiguj") }
         }
         val history = store.jobs.filter { it.clientId == client.id }.sortedByDescending { it.start }
         if (history.isNotEmpty()) {

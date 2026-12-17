@@ -20,7 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -118,6 +121,7 @@ fun JobCard(store: Store, job: Job, onClick: () -> Unit) {
             Text(job.services.joinToString(", ") { it.label })
             Text("${job.start?.pl() ?: "bez terminu"} · ${daysText(job.days)} · ${job.status.label}")
             if (job.address.isNotBlank()) Text(job.address, style = MaterialTheme.typography.bodySmall)
+            if (job.createdBy.isNotBlank()) Text("Wpisał: ${job.createdBy}", style = MaterialTheme.typography.bodySmall)
             job.priceNet?.let {
                 Text(money(it) + if (job.settled) " · rozliczone" else " · nierozliczone")
             }
@@ -138,3 +142,42 @@ val Service.color: Color
         Service.OGLEDZINY -> Color(0xFFCA8A04)
         Service.INNE -> Color(0xFF64748B)
     }
+
+/** Ikona Material Design z podpisem, do przycisków. */
+@Composable
+fun Label(icon: ImageVector, text: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.width(6.dp))
+    Text(text)
+}
+
+@Composable
+fun WarnTitle(text: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+    Spacer(Modifier.width(6.dp))
+    Title(text)
+}
+
+fun hasPlace(job: Job) = job.address.isNotBlank() || (job.lat != null && job.lon != null)
+
+/** Nawigacja do punktu z mapy, a gdy go brak, do adresu. */
+fun navigateJob(context: Context, job: Job) {
+    val lat = job.lat
+    val lon = job.lon
+    if (lat != null && lon != null) open(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon")))
+    else navigate(context, job.address)
+}
+
+/** Pokazuje miejsce zlecenia w Google Maps albo OpenStreetMap (w przeglądarce lub aplikacji map). */
+fun showOnMap(context: Context, job: Job, google: Boolean) {
+    val lat = job.lat
+    val lon = job.lon
+    val url = if (google) {
+        "https://www.google.com/maps/search/?api=1&query=" +
+            if (lat != null && lon != null) "$lat,$lon" else Uri.encode(job.address)
+    } else {
+        if (lat != null && lon != null) "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=17/$lat/$lon"
+        else "https://www.openstreetmap.org/search?query=" + Uri.encode(job.address)
+    }
+    browse(context, url)
+}
