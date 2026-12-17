@@ -237,9 +237,6 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         if (!priceOk) Text("Nieprawidłowa kwota.", color = MaterialTheme.colorScheme.error)
         Check("Rozliczone", job.settled) { job = job.copy(settled = !job.settled) }
 
-        if (isSaved) OutlinedButton(onClick = { Protocol.share(context, store, current()) }, Modifier.fillMaxWidth()) {
-            Label(Icons.Default.PictureAsPdf, "Protokół odbioru (PDF)")
-        }
         Button(onClick = ::save, Modifier.fillMaxWidth(), enabled = valid) { Label(Icons.Default.Save, "Zapisz") }
         if (!valid) Text("Wybierz co najmniej jedną usługę i podaj poprawny czas.")
         if (isSaved) TextButton(onClick = { confirmDelete = true }) { Label(Icons.Default.Delete, "Usuń zlecenie") }
