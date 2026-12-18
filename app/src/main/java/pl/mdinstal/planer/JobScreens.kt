@@ -346,6 +346,39 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
 }
 
 @Composable
+fun NearbyDays(store: Store, jobs: List<Job>, address: String, point: Geo.Point?, onPick: (LocalDate) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val today = LocalDate.now()
+    var searching by remember { mutableStateOf(false) }
+    var near by remember { mutableStateOf<List<Geo.NearDay>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = {
+            searching = true; failed = false; near = null
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { Geo.nearbyDays(context, store, jobs, address, today, known = point) }
+                near = result
+                failed = result == null
+                searching = false
+            }
+        },
+        Modifier.fillMaxWidth(),
+        enabled = (address.isNotBlank() || point != null) && !searching,
+    ) { Text(if (searching) "Szukam…" else "Znajdź dzień, gdy będziemy w pobliżu (2 tygodnie)") }
+    if (failed) Text("Nie udało się ustalić położenia adresu (sprawdź adres i internet).", color = MaterialTheme.colorScheme.error)
+    near?.let { list ->
+        if (list.isEmpty()) Text("W najbliższych 2 tygodniach nie planujemy prac w promieniu 15 km.")
+        list.forEach {
+            val free = if (it.free >= 0.5) "wolne ${daysText(it.free)}" else "dzień zajęty"
+            OutlinedButton(onClick = { onPick(it.day) }, Modifier.fillMaxWidth()) {
+                Text("${it.day.pl()} · ${"%.0f".format(it.km)} km od: ${it.who} · $free")
+            }
+        }
+    }
+}
+
+@Composable
 fun FinderScreen(store: Store, go: (Screen) -> Unit) {
     var services by remember { mutableStateOf(setOf<Service>()) }
     var days by remember { mutableStateOf("") }
@@ -357,6 +390,16 @@ fun FinderScreen(store: Store, go: (Screen) -> Unit) {
         ServiceChips(services) {
             services = toggle(services, it)
             days = if (services.isEmpty()) "" else Planner.duration(services).toString().removeSuffix(".0")
+        }
+        val inspection = services == setOf(Service.OGLEDZINY)
+        var address by remember { mutableStateOf("") }
+        if (inspection) {
+            Text("Gdzie oględziny? Znajdę dzień, w którym i tak będziemy w okolicy.", style = MaterialTheme.typography.bodySmall)
+            Field("Adres", address, { address = it })
+            NearbyDays(store, store.jobs, address, null) { day ->
+                go(Screen.NewJob(Job(services = services, start = day, days = 0.5, address = address)))
+            }
+            Title("Inne wolne dni")
         }
         Field("Czas w dniach roboczych", days, { days = it }, KeyboardType.Decimal)
         OutlinedButton(onClick = { pickDate = true }) { Text("Szukaj od: ${from.pl()}") }
@@ -401,9 +444,13 @@ private fun crossesWeekend(job: Job): Boolean {
 @Composable
 fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit) {
     val context = LocalContext.current
-    val steps = 5
     var step by remember { mutableIntStateOf(0) }
     var job by remember { mutableStateOf(initial) }
+    // Oględziny: bez inwestora, najpierw miejsce i szukanie terminu; osoba nie trafia do klientów.
+    val inspection = job.services == setOf(Service.OGLEDZINY)
+    val order = if (inspection) listOf("type", "address", "date", "contact")
+    else listOf("type", "client", "address", "date", "details")
+    val steps = order.size
     var name by remember { mutableStateOf(store.client(initial.clientId)?.name.orEmpty()) }
     var phone by remember { mutableStateOf(store.client(initial.clientId)?.phone.orEmpty()) }
     var days by remember { mutableStateOf(initial.days.toString().removeSuffix(".0")) }
@@ -432,11 +479,11 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
 
     fun current() = job.copy(priceNet = parseMoney(price), days = parseDays(days) ?: job.days)
     val priceOk = price.isBlank() || parseMoney(price) != null
-    val canNext = when (step) {
-        0 -> name.isNotBlank()
-        2 -> job.services.isNotEmpty()
-        3 -> parseDays(days) != null
-        4 -> priceOk
+    val canNext = when (order[step]) {
+        "client" -> name.isNotBlank()
+        "type" -> job.services.isNotEmpty()
+        "date" -> parseDays(days) != null
+        "details" -> priceOk
         else -> true
     }
 
@@ -452,6 +499,11 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
     }
 
     fun save() {
+        if (inspection) {
+            store.save(current().copy(contactName = name.trim(), contactPhone = phone.trim()))
+            back()
+            return
+        }
         val c = resolveClient()
         store.save(current().copy(clientId = c.id, address = job.address.ifBlank { c.address }))
         back()
@@ -460,8 +512,8 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
     Page {
         Text("Krok ${step + 1} z $steps", style = MaterialTheme.typography.bodySmall)
         LinearProgressIndicator(progress = { (step + 1) / steps.toFloat() }, Modifier.fillMaxWidth())
-        when (step) {
-            0 -> {
+        when (order[step]) {
+            "client" -> {
                 Title("Inwestor")
                 Field("Nazwa inwestora", name, { name = it })
                 Field("Telefon", phone, { phone = it }, KeyboardType.Phone)
@@ -485,14 +537,18 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
                     }
                 }
             }
-            1 -> {
-                Title("Adres obiektu")
+            "address" -> {
+                Title(if (inspection) "Gdzie oględziny?" else "Adres obiektu")
                 Field("Adres", job.address, { job = job.copy(address = it) })
                 val hasPoint = job.lat != null && job.lon != null
                 if (hasPoint) Text("Punkt na mapie: ${"%.5f".format(job.lat)}, ${"%.5f".format(job.lon)}", style = MaterialTheme.typography.bodySmall)
                 else Text("Punkt na mapie możesz dodać później w pełnej edycji zlecenia.", style = MaterialTheme.typography.bodySmall)
+                if (inspection) {
+                    val point = if (job.lat != null && job.lon != null) Geo.Point(job.lat!!, job.lon!!) else null
+                    NearbyDays(store, others, job.address, point) { day -> job = job.copy(start = day); step++ }
+                }
             }
-            2 -> {
+            "type" -> {
                 Title("Typ prac")
                 ServiceChips(job.services) { service ->
                     val adding = service !in job.services
@@ -507,7 +563,7 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
                 }
                 Field("Zakres prac (opcjonalnie)", job.scope, { job = job.copy(scope = it) }, lines = 3)
             }
-            3 -> {
+            "date" -> {
                 Title("Termin")
                 OutlinedButton(onClick = { pickDate = true }, Modifier.fillMaxWidth()) {
                     Label(Icons.Default.Event, job.start?.pl() ?: "Wybierz datę")
@@ -524,6 +580,25 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
                 if (job.start != null && Planner.conflicts(current(), others)) {
                     Label(Icons.Default.Warning, "Ten termin nakłada się na inne zlecenie.")
                 }
+            }
+            "contact" -> {
+                Title("Kontakt (opcjonalnie)")
+                Text("Osoba trafi do klientów dopiero, gdy się dogadacie.", style = MaterialTheme.typography.bodySmall)
+                Field("Imię i nazwisko / nazwa", name, { name = it })
+                Field("Telefon", phone, { phone = it }, KeyboardType.Phone)
+                OutlinedButton(onClick = {
+                    try {
+                        contact.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                    } catch (e: Exception) { /* brak aplikacji Kontakty */ }
+                }) { Label(Icons.Default.Contacts, "Z kontaktów") }
+                Title("Podsumowanie")
+                Text(
+                    listOf(
+                        "Oględziny",
+                        job.address.ifBlank { "bez adresu" },
+                        (job.start?.pl() ?: "bez terminu") + " · $days dn.",
+                    ).joinToString("\n"),
+                )
             }
             else -> {
                 Title("Szczegóły")
@@ -546,7 +621,7 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
             if (step < steps - 1) Button(onClick = { step++ }, enabled = canNext) { Text("Dalej") }
             else Button(onClick = { save() }, enabled = canNext) { Text("Zapisz zlecenie") }
         }
-        if (step == steps - 1) TextButton(onClick = {
+        if (step == steps - 1 && !inspection) TextButton(onClick = {
             val c = resolveClient()
             val j = current().copy(clientId = c.id, address = job.address.ifBlank { c.address })
             back(); go(Screen.EditJob(j))
