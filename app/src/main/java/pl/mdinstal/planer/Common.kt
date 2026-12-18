@@ -130,6 +130,10 @@ fun DateDialog(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -
     ) { DatePicker(state = state) }
 }
 
+/** Na kogo wystawić FS: nazwa klienta (kontaktu) ze zlecenia. */
+fun invoiceBuyer(store: Store, job: Job): String =
+    store.client(job.clientId)?.name?.takeIf { it.isNotBlank() } ?: store.fsBuyer
+
 /** Szkic maila z prośbą o fakturę (FS) na nabywcę z ustawień. Nic nie wysyła samo. */
 fun requestInvoice(context: Context, store: Store, job: Job) {
     if (store.fsEmail.isBlank()) {
@@ -140,7 +144,7 @@ fun requestInvoice(context: Context, store: Store, job: Job) {
     else job.services.joinToString(", ") { it.label }
     val address = job.address.ifBlank { store.client(job.clientId)?.address.orEmpty() }
     val amount = job.priceNet?.let(::money) ?: "brak kwoty"
-    val buyer = store.fsBuyer
+    val buyer = invoiceBuyer(store, job)
     composeMail(
         context, store.fsEmail, "Prośba o FS – $buyer, $address",
         "Dzień dobry,\n\nPani Justyno, potrzebujemy FS na $buyer, $what, $address, $amount.\n\nPozdrawiam",
@@ -191,7 +195,7 @@ fun JobCard(store: Store, job: Job, showMoney: Boolean = false, onClick: () -> U
                 },
             )
             DropdownMenuItem(
-                text = { Text("Poproś o FS (${store.fsBuyer})") },
+                text = { Text("Poproś o FS (${invoiceBuyer(store, job)})") },
                 onClick = { menu = false; requestInvoice(context, store, job) },
             )
         }

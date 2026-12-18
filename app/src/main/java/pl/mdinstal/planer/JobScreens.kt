@@ -256,7 +256,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
     }
 
     if (askFs) {
-        val buyer = store.fsBuyer
+        val buyer = invoiceBuyer(store, job)
         val amount = parseMoney(price)?.let(::money) ?: "brak kwoty"
         val address = job.address.ifBlank { store.client(job.clientId)?.address.orEmpty() }
         val body = "Dzień dobry,\n\nPani Justyno, potrzebujemy FS na $buyer, Montaż pompy ciepła, $address, $amount.\n\nPozdrawiam"

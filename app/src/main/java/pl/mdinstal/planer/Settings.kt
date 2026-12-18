@@ -37,7 +37,7 @@ fun SettingsSection(store: Store) {
     var mail by remember { mutableStateOf(store.fsEmail) }
     var buyer by remember { mutableStateOf(store.fsBuyer) }
     Field("E-mail do prośby o FS", mail, { mail = it; store.fsEmail = it }, KeyboardType.Email)
-    Field("Nazwa w treści maila", buyer, { buyer = it; store.fsBuyer = it })
+    Field("Nazwa, gdy zlecenie nie ma klienta", buyer, { buyer = it; store.fsBuyer = it })
     Title("Synchronizacja")
     GoogleSyncCard(store)
     Title("Aktualizacje")
