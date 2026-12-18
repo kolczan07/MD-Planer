@@ -100,6 +100,7 @@ object Geo {
         from: LocalDate,
         radiusKm: Double = 15.0,
         known: Point? = null,
+        horizonDays: Long = 14,
     ): List<NearDay>? {
         val target = known ?: locate(context, store, address) ?: return null
         val load = Planner.load(jobs)
@@ -109,9 +110,9 @@ object Geo {
             val point = jobPoint(context, store, job) ?: continue
             val km = distanceKm(target, point)
             if (km > radiusKm) continue
-            val who = store.client(job.clientId)?.name ?: job.address
+            val who = store.client(job.clientId)?.name ?: job.contactName.ifBlank { job.address }
             for (day in Planner.occupancy(job).keys) {
-                if (day.isBefore(from) || !Planner.isWorkday(day)) continue
+                if (day.isBefore(from) || day.isAfter(from.plusDays(horizonDays)) || !Planner.isWorkday(day)) continue
                 result += NearDay(day, km, who, (1.0 - (load[day] ?: 0.0)).coerceAtLeast(0.0))
             }
         }

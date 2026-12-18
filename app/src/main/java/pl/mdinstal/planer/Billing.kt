@@ -49,7 +49,7 @@ fun BillingScreen(store: Store, go: (Screen) -> Unit) {
         if (unpaidDays.isNotEmpty()) {
             Title("Czekają ponad 2 tygodnie")
             unpaidDays.forEach { (job, days) ->
-                Text("${store.client(job.clientId)?.name ?: "Bez klienta"}: $days dni od zakończenia")
+                Text("${store.who(job)}: $days dni od zakończenia")
             }
         }
     }

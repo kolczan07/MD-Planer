@@ -132,7 +132,7 @@ fun DateDialog(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -
 
 /** Na kogo wystawić FS: nazwa klienta (kontaktu) ze zlecenia. */
 fun invoiceBuyer(store: Store, job: Job): String =
-    store.client(job.clientId)?.name?.takeIf { it.isNotBlank() } ?: store.fsBuyer
+    store.client(job.clientId)?.name?.takeIf { it.isNotBlank() } ?: job.contactName.ifBlank { store.fsBuyer }
 
 /** Szkic maila z prośbą o fakturę (FS) na nabywcę z ustawień. Nic nie wysyła samo. */
 fun requestInvoice(context: Context, store: Store, job: Job) {
@@ -167,7 +167,7 @@ fun JobCard(store: Store, job: Job, showMoney: Boolean = false, onClick: () -> U
             ),
         ) {
             Column(Modifier.padding(12.dp)) {
-                Text(store.client(job.clientId)?.name ?: "Bez klienta", fontWeight = FontWeight.Bold)
+                Text(store.who(job), fontWeight = FontWeight.Bold)
                 Text(
                     job.services.joinToString(", ") { it.label } + (job.start?.let { " · ${it.pl()}" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,

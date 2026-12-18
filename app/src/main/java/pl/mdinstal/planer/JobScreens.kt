@@ -107,7 +107,22 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
             "Wpisał: ${job.createdBy.ifBlank { "-" }} · ostatnio zmienił: ${job.updatedBy.ifBlank { "-" }}",
             style = MaterialTheme.typography.bodySmall,
         )
-        ClientPicker(store, job.clientId) {
+        Title("Usługi")
+        ServiceChips(job.services) { service ->
+            val adding = service !in job.services
+            val services = toggle(job.services, service)
+            job = job.copy(
+                services = services,
+                done = job.done intersect services,
+                helpers = job.helpers.filterKeys { it.forService in services },
+            )
+            if (services.isNotEmpty()) days = Planner.duration(services).toString().removeSuffix(".0")
+            if (adding) askHelper = Helper.entries.firstOrNull { it.forService == service }
+        }
+        val inspection = job.services == setOf(Service.OGLEDZINY) && job.clientId.isBlank()
+        if (inspection) {
+            Text("Oględziny: najpierw podaj miejsce, apka znajdzie dzień, gdy będziemy blisko. Osoba trafi na listę klientów dopiero, gdy się dogadacie.", style = MaterialTheme.typography.bodySmall)
+        } else ClientPicker(store, job.clientId) {
             job = job.copy(clientId = it.id, address = job.address.ifBlank { it.address })
         }
         Field("Adres obiektu", job.address, { job = job.copy(address = it) })
@@ -138,23 +153,57 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         if (linkMsg.isNotEmpty()) Text(linkMsg, color = MaterialTheme.colorScheme.error)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val phone = store.client(job.clientId)?.phone.orEmpty()
+            val phone = store.client(job.clientId)?.phone.orEmpty().ifBlank { job.contactPhone }
             if (phone.isNotBlank()) OutlinedButton(onClick = { dial(context, phone) }) { Label(Icons.Default.Call, "Zadzwoń") }
             if (hasPlace(job)) OutlinedButton(onClick = { navigateJob(context, job) }) { Label(Icons.Default.Navigation, "Nawiguj") }
         }
 
-        Title("Usługi")
-        ServiceChips(job.services) { service ->
-            val adding = service !in job.services
-            val services = toggle(job.services, service)
-            job = job.copy(
-                services = services,
-                done = job.done intersect services,
-                helpers = job.helpers.filterKeys { it.forService in services },
-            )
-            if (services.isNotEmpty()) days = Planner.duration(services).toString().removeSuffix(".0")
-            if (adding) askHelper = Helper.entries.firstOrNull { it.forService == service }
+        if (inspection) {
+            Title("Kiedy będziemy w okolicy (2 tygodnie)")
+            var searching by remember { mutableStateOf(false) }
+            var near by remember { mutableStateOf<List<Geo.NearDay>?>(null) }
+            var failed by remember { mutableStateOf(false) }
+            OutlinedButton(
+                onClick = {
+                    searching = true; failed = false; near = null
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            Geo.nearbyDays(context, store, others, job.address, today, known = if (job.lat != null && job.lon != null) Geo.Point(job.lat!!, job.lon!!) else null)
+                        }
+                        near = result
+                        failed = result == null
+                        searching = false
+                    }
+                },
+                Modifier.fillMaxWidth(),
+                enabled = hasPlace(job) && !searching,
+            ) { Text(if (searching) "Szukam…" else "Znajdź termin, gdy będziemy w pobliżu") }
+            if (!hasPlace(job)) Text("Podaj adres albo wskaż punkt na mapie.")
+            if (failed) Text("Nie udało się ustalić położenia adresu (sprawdź adres i internet).", color = MaterialTheme.colorScheme.error)
+            near?.let { list ->
+                if (list.isEmpty()) Text("W najbliższych 2 tygodniach nie planujemy prac w promieniu 15 km.")
+                list.forEach {
+                    val free = if (it.free >= 0.5) "wolne ${daysText(it.free)}" else "dzień zajęty"
+                    OutlinedButton(onClick = { job = job.copy(start = it.day) }, Modifier.fillMaxWidth()) {
+                        Text("${it.day.pl()} · ${"%.0f".format(it.km)} km od: ${it.who} · $free")
+                    }
+                }
+            }
         }
+
+
+        if (inspection) {
+            Title("Kontakt (jeszcze nie klient)")
+            Field("Imię i nazwisko / nazwa", job.contactName, { job = job.copy(contactName = it) })
+            Field("Telefon", job.contactPhone, { job = job.copy(contactPhone = it) }, KeyboardType.Phone)
+            ContactButton { n, p -> job = job.copy(contactName = n.ifBlank { job.contactName }, contactPhone = p) }
+            if (job.contactName.isNotBlank()) OutlinedButton(onClick = {
+                val client = Client(name = job.contactName, phone = job.contactPhone, address = job.address)
+                store.save(client)
+                job = job.copy(clientId = client.id, contactName = "", contactPhone = "")
+            }) { Label(Icons.Default.PersonAdd, "Dogadaliśmy się: dodaj do klientów") }
+        }
+
         Field("Zakres prac", job.scope, { job = job.copy(scope = it) }, lines = 3)
 
         Title("Termin")
@@ -179,39 +228,6 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
         Title("Materiały")
         Field("Lista materiałów", job.materials, { job = job.copy(materials = it) }, lines = 3)
         Check("Zamówiony materiał", job.materialsOrdered) { job = job.copy(materialsOrdered = !job.materialsOrdered) }
-
-        if (Service.OGLEDZINY in job.services) {
-            Title("Oględziny w okolicy")
-            var searching by remember { mutableStateOf(false) }
-            var near by remember { mutableStateOf<List<Geo.NearDay>?>(null) }
-            var failed by remember { mutableStateOf(false) }
-            OutlinedButton(
-                onClick = {
-                    searching = true; failed = false; near = null
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            Geo.nearbyDays(context, store, others, job.address, today, known = if (job.lat != null && job.lon != null) Geo.Point(job.lat!!, job.lon!!) else null)
-                        }
-                        near = result
-                        failed = result == null
-                        searching = false
-                    }
-                },
-                Modifier.fillMaxWidth(),
-                enabled = hasPlace(job) && !searching,
-            ) { Text(if (searching) "Szukam…" else "Znajdź termin, gdy będziemy w pobliżu") }
-            if (!hasPlace(job)) Text("Podaj adres albo wskaż punkt na mapie.")
-            if (failed) Text("Nie udało się ustalić położenia adresu (sprawdź adres i internet).", color = MaterialTheme.colorScheme.error)
-            near?.let { list ->
-                if (list.isEmpty()) Text("Nie planujemy prac w promieniu 15 km.")
-                list.forEach {
-                    val free = if (it.free >= 0.5) "wolne ${daysText(it.free)}" else "dzień zajęty"
-                    OutlinedButton(onClick = { job = job.copy(start = it.day) }, Modifier.fillMaxWidth()) {
-                        Text("${it.day.pl()} · ${"%.0f".format(it.km)} km od: ${it.who} · $free")
-                    }
-                }
-            }
-        }
 
         Title("Wykonanie")
         Check("Zakończone", job.status == Status.ZROBIONE) {

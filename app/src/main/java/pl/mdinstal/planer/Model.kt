@@ -77,4 +77,7 @@ data class Job(
     val lon: Double? = null,
     /** Zlecenie obejmuje też soboty (sobota pracująca). */
     val saturday: Boolean = false,
+    /** Kontakt przy oględzinach, zanim ktoś zostanie klientem (klient = ten, z kim się dogadaliśmy). */
+    val contactName: String = "",
+    val contactPhone: String = "",
 )

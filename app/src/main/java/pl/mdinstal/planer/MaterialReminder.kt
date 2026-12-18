@@ -33,7 +33,7 @@ class MaterialWorker(context: Context, params: WorkerParameters) : Worker(contex
             val alert = Planner.materialAlert(job, today) ?: continue
             val key = "mat_${job.id}_${job.start}_${alert.name}"
             if (store.getPref(key).isNotEmpty()) continue
-            val client = store.client(job.clientId)?.name ?: "Bez klienta"
+            val client = store.who(job)
             val what = job.services.joinToString(", ") { it.label }
             val days = java.time.temporal.ChronoUnit.DAYS.between(today, job.start)
             val when_ = if (days == 0L) "dziś" else if (days == 1L) "jutro" else "za $days dni"

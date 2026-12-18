@@ -110,6 +110,10 @@ class Store(context: Context) {
         clients.clear(); clients.addAll(c)
     }
 
+    /** Kogo dotyczy zlecenie: klient, a przy oględzinach wpisany kontakt. */
+    fun who(job: Job): String =
+        client(job.clientId)?.name?.takeIf { it.isNotBlank() } ?: job.contactName.ifBlank { "Bez klienta" }
+
     fun client(id: String) = clients.firstOrNull { it.id == id }
 
     /** Adres osoby od faktur i nazwa nabywcy do maila z prośbą o FS. */
@@ -142,7 +146,7 @@ class Store(context: Context) {
         .put("materials", j.materials).put("materialsOrdered", j.materialsOrdered)
         .put("createdBy", j.createdBy).put("updatedBy", j.updatedBy)
         .put("doneBy", j.doneBy.entries.joinToString(",") { "${it.key}=${it.value}" })
-        .put("saturday", j.saturday).put("lat", j.lat?.toString() ?: "").put("lon", j.lon?.toString() ?: "")
+        .put("contactName", j.contactName).put("contactPhone", j.contactPhone).put("saturday", j.saturday).put("lat", j.lat?.toString() ?: "").put("lon", j.lon?.toString() ?: "")
         .put("helpers", JSONObject().also { h -> j.helpers.forEach { h.put(it.key.name, it.value) } })
         .put("finishedOn", j.finishedOn?.toString() ?: "")
         .put("updatedAt", j.updatedAt).put("deleted", j.deleted)
@@ -173,6 +177,8 @@ class Store(context: Context) {
             doneBy = o.optString("doneBy").split(",").filter { it.contains("=") }
                 .associate { it.substringBefore("=") to it.substringAfter("=") },
             saturday = o.optBoolean("saturday"),
+            contactName = o.optString("contactName"),
+            contactPhone = o.optString("contactPhone"),
             lat = o.optString("lat").toDoubleOrNull(),
             lon = o.optString("lon").toDoubleOrNull(),
             helpers = Helper.entries.filter { helpers.has(it.name) }
