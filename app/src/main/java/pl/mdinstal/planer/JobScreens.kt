@@ -158,7 +158,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
             if (hasPlace(job)) OutlinedButton(onClick = { navigateJob(context, job) }) { Label(Icons.Default.Navigation, "Nawiguj") }
         }
 
-        if (inspection) {
+        if (Service.OGLEDZINY in job.services) {
             Title("Kiedy będziemy w okolicy (2 tygodnie)")
             var searching by remember { mutableStateOf(false) }
             var near by remember { mutableStateOf<List<Geo.NearDay>?>(null) }
