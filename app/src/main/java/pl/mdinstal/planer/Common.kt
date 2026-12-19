@@ -46,6 +46,7 @@ fun LocalDate.pl(): String = format(dayFormat)
 fun daysText(d: Double): String = when (d) {
     0.5 -> "pół dnia"
     1.0 -> "1 dzień"
+    in 0.0..1.0 -> (d * 8).let { h -> "${if (h % 1.0 == 0.0) h.toInt().toString() else h.toString().replace('.', ',')} godz." }
     else -> "${if (d % 1.0 == 0.0) d.toInt().toString() else d.toString().replace('.', ',')} dni"
 }
 

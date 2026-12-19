@@ -34,8 +34,60 @@ private fun ServiceChips(selected: Set<Service>, onToggle: (Service) -> Unit) =
 
 private fun toggle(set: Set<Service>, s: Service) = if (s in set) set - s else set + s
 
+/** Czas zlecenia w dniach roboczych (8 godz. = 1 dzień); dozwolone kroki co pół godziny (1/16 dnia). */
 private fun parseDays(s: String): Double? =
-    s.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it <= 60 && it % 0.5 == 0.0 }
+    s.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it <= 60 && (it * 16) % 1.0 == 0.0 }
+
+private enum class DurMode(val label: String) { HOURS("Godziny"), HALF("Pół dnia"), DAYS("Dni") }
+
+private fun modeOf(v: Double?) = when {
+    v == null -> DurMode.DAYS
+    v == 0.5 -> DurMode.HALF
+    v < 1.0 -> DurMode.HOURS
+    else -> DurMode.DAYS
+}
+
+private fun hoursText(days: Double): String = (days * 8).let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString().replace('.', ',') }
+
+/** Czas pracy: godziny (do 8), pół dnia albo całe dni. [days] to tekst w dniach roboczych, pusty = błędny. */
+@Composable
+private fun DurationPicker(days: String, onDays: (String) -> Unit) {
+    val v = parseDays(days)
+    var mode by remember { mutableStateOf(modeOf(v)) }
+    var hours by remember { mutableStateOf(if (v != null && v < 1.0) hoursText(v) else "2") }
+    LaunchedEffect(v) {
+        if (v != null && modeOf(v) != mode && !(mode == DurMode.HOURS && v == 0.5)) {
+            mode = modeOf(v)
+            if (v < 1.0) hours = hoursText(v)
+        }
+    }
+    fun setHours(t: String) {
+        hours = t
+        val h = t.replace(',', '.').toDoubleOrNull()
+        onDays(if (h != null && h > 0 && h <= 8 && (h * 2) % 1.0 == 0.0) (h / 8).toString() else "")
+    }
+    Title("Czas pracy")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DurMode.entries.forEach { m ->
+            FilterChip(selected = mode == m, label = { Text(m.label) }, onClick = {
+                mode = m
+                when (m) {
+                    DurMode.HALF -> onDays("0.5")
+                    DurMode.HOURS -> setHours(hours)
+                    DurMode.DAYS -> onDays(if (v != null && v >= 1.0) days else "1")
+                }
+            })
+        }
+    }
+    when (mode) {
+        DurMode.HOURS -> {
+            Field("Liczba godzin (do 8, co 0,5)", hours, { setHours(it) }, KeyboardType.Decimal)
+            Text("Dzień roboczy to 8 godzin.", style = MaterialTheme.typography.bodySmall)
+        }
+        DurMode.HALF -> Text("Pół dnia roboczego (4 godz.).", style = MaterialTheme.typography.bodySmall)
+        DurMode.DAYS -> Field("Liczba dni roboczych", days, { onDays(it) }, KeyboardType.Decimal)
+    }
+}
 
 @Composable
 private fun ClientPicker(store: Store, selected: String, onPick: (Client) -> Unit) {
@@ -211,7 +263,7 @@ fun JobScreen(store: Store, initial: Job, back: () -> Unit) {
             Text(job.start?.pl() ?: "Wybierz datę")
         }
         if (job.start != null) TextButton(onClick = { job = job.copy(start = null) }) { Text("Usuń termin") }
-        Field("Czas w dniach roboczych (co 0,5)", days, { days = it }, KeyboardType.Decimal)
+        DurationPicker(days) { days = it }
         Check("Sobota pracująca", job.saturday) { job = job.copy(saturday = !job.saturday) }
         if (Planner.conflicts(current(), others)) {
             Label(Icons.Default.Warning, "Ten termin nakłada się na inne zlecenie.")
@@ -401,7 +453,7 @@ fun FinderScreen(store: Store, go: (Screen) -> Unit) {
             }
             Title("Inne wolne dni")
         }
-        Field("Czas w dniach roboczych", days, { days = it }, KeyboardType.Decimal)
+        DurationPicker(days) { days = it }
         OutlinedButton(onClick = { pickDate = true }) { Text("Szukaj od: ${from.pl()}") }
 
         val length = parseDays(days)
@@ -569,7 +621,7 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
                     Label(Icons.Default.Event, job.start?.pl() ?: "Wybierz datę")
                 }
                 if (job.start != null) TextButton(onClick = { job = job.copy(start = null) }) { Text("Bez terminu") }
-                Field("Czas w dniach roboczych (co 0,5)", days, { days = it }, KeyboardType.Decimal)
+                DurationPicker(days) { days = it }
                 if (job.start != null && crossesWeekend(current())) {
                     Check("Sobota pracująca (zlecenie przechodzi przez weekend)", job.saturday) {
                         job = job.copy(saturday = !job.saturday)
@@ -596,7 +648,7 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
                     listOf(
                         "Oględziny",
                         job.address.ifBlank { "bez adresu" },
-                        (job.start?.pl() ?: "bez terminu") + " · $days dn.",
+                        (job.start?.pl() ?: "bez terminu") + " · ${daysText(parseDays(days) ?: 0.0)}",
                     ).joinToString("\n"),
                 )
             }
@@ -611,7 +663,7 @@ fun JobWizard(store: Store, initial: Job, go: (Screen) -> Unit, back: () -> Unit
                         name.trim() + if (phone.isNotBlank()) " ($phone)" else "",
                         job.address.ifBlank { "bez adresu" },
                         job.services.joinToString(", ") { it.label },
-                        (job.start?.pl() ?: "bez terminu") + " · $days dn." + if (job.saturday) " · sobota pracująca" else "",
+                        (job.start?.pl() ?: "bez terminu") + " · ${daysText(parseDays(days) ?: 0.0)}" + if (job.saturday) " · sobota pracująca" else "",
                     ).joinToString("\n"),
                 )
             }
