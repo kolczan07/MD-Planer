@@ -9,7 +9,10 @@ package pl.mdinstal.planer
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -77,13 +80,17 @@ fun browse(context: Context, url: String) =
 
 @Composable
 fun Page(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
     content = content,
 )
 
 @Composable
-fun Title(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+fun Title(text: String) = Text(
+    text,
+    style = MaterialTheme.typography.titleMedium,
+    modifier = Modifier.padding(top = 8.dp),
+)
 
 @Composable
 fun Field(
@@ -100,6 +107,7 @@ fun Field(
     keyboardOptions = KeyboardOptions(keyboardType = keyboard),
     singleLine = lines == 1,
     minLines = lines,
+    shape = MaterialTheme.shapes.small,
 )
 
 @Composable
@@ -165,15 +173,37 @@ fun JobCard(store: Store, job: Job, showMoney: Boolean = false, onClick: () -> U
                 onClick = onClick,
                 onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
             ),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
-            Column(Modifier.padding(12.dp)) {
-                Text(store.who(job), fontWeight = FontWeight.Bold)
-                Text(
-                    job.services.joinToString(", ") { it.label } + (job.start?.let { " · ${it.pl()}" } ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (showMoney) job.priceNet?.let {
-                    Text(money(it) + if (job.settled) " · rozliczone" else " · nierozliczone", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                // pasek w kolorach typów prac
+                Column(Modifier.width(6.dp).fillMaxHeight()) {
+                    val parts = job.services.sortedBy { it.ordinal }.ifEmpty { listOf(Service.INNE) }
+                    parts.forEach { Box(Modifier.weight(1f).fillMaxWidth().background(it.color)) }
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(store.who(job), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        if (finished) Text(
+                            "Zrobione",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    Text(
+                        job.services.joinToString(", ") { it.label },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    job.start?.let {
+                        Text(it.pl(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (showMoney) job.priceNet?.let {
+                        Text(money(it) + if (job.settled) " · rozliczone" else " · nierozliczone", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }

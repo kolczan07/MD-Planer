@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -28,13 +30,17 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable
-fun HomeScreen(store: Store, go: (Screen) -> Unit) {
+fun HomeScreen(
+    store: Store,
+    month: YearMonth,
+    selected: LocalDate,
+    onMonth: (YearMonth) -> Unit,
+    onSelect: (LocalDate) -> Unit,
+    go: (Screen) -> Unit,
+) {
     val context = LocalContext.current
     val today = LocalDate.now()
     val jobs = store.jobs.sortedBy { it.start }
-    var settings by remember { mutableStateOf(false) }
-    var month by remember { mutableStateOf(YearMonth.now()) }
-    var selected by remember { mutableStateOf(today) }
     val open: (Job) -> Unit = { go(Screen.EditJob(it)) }
 
     Page {
@@ -42,16 +48,16 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
             jobs = jobs,
             month = month,
             selected = selected,
-            onMonth = { month = it },
-            onSelect = { selected = it },
+            onMonth = onMonth,
+            onSelect = onSelect,
         )
 
-        Title(selected.pl())
+        Text(selected.pl(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 6.dp))
         Planner.holidayName(selected)?.let {
-            Text("Święto: $it (dzień wolny od pracy)", color = MaterialTheme.colorScheme.error)
+            Text("Święto: $it (dzień wolny od pracy)", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
         val onDay = jobs.filter { selected in Planner.occupancy(it) }
-        if (onDay.isEmpty()) Text("Wolne.")
+        if (onDay.isEmpty()) Text("Wolne.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         onDay.forEach { job ->
             JobCard(store, job) { open(job) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -86,8 +92,7 @@ fun HomeScreen(store: Store, go: (Screen) -> Unit) {
             unsettled.forEach { JobCard(store, it, showMoney = true) { open(it) } }
         }
 
-        TextButton(onClick = { settings = !settings }) { Label(Icons.Default.Settings, "Ustawienia") }
-        if (settings) SettingsSection(store)
+        OutlinedButton(onClick = { go(Screen.Settings) }, Modifier.fillMaxWidth()) { Label(Icons.Default.Settings, "Ustawienia") }
     }
 }
 
@@ -188,8 +193,26 @@ fun MonthCalendar(
         map.mapValues { (_, v) -> Service.entries.filter { it in v } }
     }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(10.dp)) {
+    // Przesunięcie palcem w bok zmienia miesiąc (w lewo = następny, w prawo = poprzedni).
+    var drag by remember { mutableStateOf(0f) }
+    Card(
+        Modifier.fillMaxWidth().pointerInput(month) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = {
+                    if (drag < -80f) onMonth(month.plusMonths(1))
+                    else if (drag > 80f) onMonth(month.minusMonths(1))
+                    drag = 0f
+                },
+                onDragCancel = { drag = 0f },
+                onHorizontalDrag = { _, amount -> drag += amount },
+            )
+        },
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { onMonth(month.minusMonths(1)) }) {
                     Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Poprzedni miesiąc")
@@ -198,8 +221,7 @@ fun MonthCalendar(
                     "${monthNames[month.monthValue - 1]} ${month.year}",
                     Modifier.weight(1f).clickable { onMonth(YearMonth.from(today)); onSelect(today) },
                     textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
                 )
                 IconButton(onClick = { onMonth(month.plusMonths(1)) }) {
                     Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Następny miesiąc")
@@ -215,18 +237,18 @@ fun MonthCalendar(
             cells.chunked(7).forEach { week ->
                 Row {
                     (week + List(7 - week.size) { null }).forEach { day ->
-                        if (day == null) Spacer(Modifier.weight(1f).height(48.dp)) else {
+                        if (day == null) Spacer(Modifier.weight(1f).height(46.dp)) else {
                             val services = byDay[day].orEmpty()
-                            val shape = RoundedCornerShape(8.dp)
+                            val shape = RoundedCornerShape(12.dp)
                             val border = when {
                                 day == selected -> BorderStroke(2.5.dp, colors.primary)
-                                day == today -> BorderStroke(1.5.dp, colors.onSurface)
+                                day == today -> BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.6f))
                                 else -> null
                             }
                             Box(
-                                Modifier.weight(1f).height(48.dp).padding(2.dp)
+                                Modifier.weight(1f).height(46.dp).padding(2.dp)
                                     .clip(shape)
-                                    .background(colors.surfaceVariant.copy(alpha = 0.4f))
+                                    .background(colors.background)
                                     .let { if (border != null) it.border(border, shape) else it }
                                     .clickable { onSelect(day) },
                                 contentAlignment = Alignment.Center,

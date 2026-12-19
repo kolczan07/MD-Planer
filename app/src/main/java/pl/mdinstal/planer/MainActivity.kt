@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -28,6 +29,7 @@ sealed interface Screen {
     data object Billing : Screen
     data object Clients : Screen
     data object Finder : Screen
+    data object Settings : Screen
     data class EditJob(val job: Job) : Screen
     data class NewJob(val job: Job) : Screen
     data class EditClient(val client: Client) : Screen
@@ -72,7 +74,7 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(AColor.TRANSPARENT, AColor.TRANSPARENT) { dark },
                 )
             }
-            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+            PlanerTheme(dark) {
                 App(store, shared) { shared = null }
             }
         }
@@ -83,6 +85,9 @@ class MainActivity : ComponentActivity() {
 private fun App(store: Store, sharedText: String?, onShared: () -> Unit) {
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     val screen = stack.last()
+    // Miesiąc i wybrany dzień kalendarza żyją tu, żeby po wyjściu ze zlecenia zostać na tym samym miesiącu.
+    var calMonth by rememberSaveable { mutableStateOf(java.time.YearMonth.now().toString()) }
+    var calDay by rememberSaveable { mutableStateOf(java.time.LocalDate.now().toString()) }
     val go: (Screen) -> Unit = { stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = stack.size > 1, onBack = back)
@@ -129,8 +134,9 @@ private fun App(store: Store, sharedText: String?, onShared: () -> Unit) {
     )
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (tabs.any { it.first == screen }) NavigationBar {
+            if (tabs.any { it.first == screen }) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 tabs.forEach { (target, label, icon) ->
                     NavigationBarItem(
                         selected = screen == target,
@@ -146,7 +152,18 @@ private fun App(store: Store, sharedText: String?, onShared: () -> Unit) {
             // key: każdy ekran ma własny stan formularza
             key(stack.size, screen) {
                 when (screen) {
-                    Screen.Home -> HomeScreen(store, go)
+                    Screen.Home -> HomeScreen(
+                        store,
+                        java.time.YearMonth.parse(calMonth),
+                        java.time.LocalDate.parse(calDay),
+                        { calMonth = it.toString() },
+                        { calDay = it.toString() },
+                        go,
+                    )
+                    Screen.Settings -> Page {
+                        Title("Ustawienia")
+                        SettingsSection(store)
+                    }
                     Screen.Jobs -> JobsScreen(store, go)
                     Screen.Billing -> BillingScreen(store, go)
                     Screen.Clients -> ClientsScreen(store, go)
